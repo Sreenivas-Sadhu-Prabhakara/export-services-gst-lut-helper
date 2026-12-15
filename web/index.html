@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'; connect-src 'self'">
+<meta name="robots" content="noindex, nofollow">
+<title>Export-of-Services GST &amp; LUT Helper · Open MSME</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> Export Services GST &amp; LUT <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <span class="tag" id="data-file" title="Where your register is stored"></span>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Services · India · exporters of services</p>
+    <h1>Export of services: the LUT, the FIRCs and the zero-rated worksheet</h1>
+    <p class="lede">Zero-rating is not a reward for having a foreign client. An export of service has five conditions, two deadlines on the money, and an undertaking that has to be in before the invoice. This keeps all three in one register and tells you where each invoice stands.</p>
+    <div class="who">
+      <span class="pill">Agencies, studios, consultants and freelancers with overseas clients</span>
+      <span class="pill reg">IGST Act s. 2(6) &amp; s. 16 · CGST Rules r. 96A · RFD-11 · FEMA</span>
+      <span class="pill">Runs on your machine</span>
+    </div>
+  </section>
+
+  <div class="siteline">
+    <div class="field">
+      <label for="asof">As of <span class="hint">leave at today, or look ahead to a date</span></label>
+      <div class="inp"><input type="date" id="asof"></div>
+    </div>
+    <div class="field">
+      <label for="fy-pick">Financial year <span class="hint">for the LUT and the year worksheet</span></label>
+      <select id="fy-pick"></select>
+    </div>
+  </div>
+
+  <nav class="tabs seg" aria-label="Sections">
+    <button type="button" data-tab="board" aria-pressed="true">Where each invoice stands</button>
+    <button type="button" data-tab="invoices" aria-pressed="false">Export invoices</button>
+    <button type="button" data-tab="receipts" aria-pressed="false">FIRCs &amp; matching</button>
+    <button type="button" data-tab="lut" aria-pressed="false">Letter of Undertaking</button>
+    <button type="button" data-tab="worksheet" aria-pressed="false">GSTR worksheet</button>
+    <button type="button" data-tab="test" aria-pressed="false">Is it an export?</button>
+    <button type="button" data-tab="data" aria-pressed="false">Data &amp; settings</button>
+  </nav>
+
+  <p class="flash" id="flash" role="status" aria-live="polite" hidden></p>
+
+  <!-- ───────── board ───────── -->
+  <section class="card panel" id="panel-board">
+    <h2>Where each invoice stands</h2>
+    <div id="lut-banner"></div>
+    <div class="counts" id="board-counts"></div>
+    <div class="tablewrap">
+      <table class="breakdown board" id="board-table">
+        <thead>
+          <tr>
+            <th>Stage</th><th>Invoice</th><th>Client</th><th class="num">Invoiced</th>
+            <th class="num">Received</th><th>Rule 96A</th><th>FEMA</th><th class="num">Days</th>
+            <th>LUT</th><th>s. 2(6)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="board-empty" hidden>Nothing on the register yet. Add an export invoice, and record the Letter of Undertaking it was raised under.</p>
+    <div id="board-detail"></div>
+    <h3 class="sub">Exposure by currency</h3>
+    <p class="hint">Currencies are never added together. A dollar invoice and a euro invoice are two separate exposures and this tool holds no exchange rate.</p>
+    <div class="tablewrap">
+      <table class="breakdown" id="totals-table">
+        <thead><tr><th>Currency</th><th class="num">Invoices</th><th class="num">Invoiced</th><th class="num">Received</th><th class="num">Outstanding</th><th class="num">Overdue</th><th class="num">Unmapped receipts</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="btnrow">
+      <a class="btn ghost" id="dl-board" href="/api/board.csv" download>Download this board as CSV</a>
+    </div>
+    <p class="note">This answers from your register and from nothing else. An invoice you have not added cannot appear, a receipt you have not mapped counts as not received, and a date typed wrongly stays wrong. Every period here is a parameter you set under Data &amp; settings — check the current rules before relying on any of them.</p>
+  </section>
+
+  <!-- ───────── invoices ───────── -->
+  <section class="card panel" id="panel-invoices" hidden>
+    <h2>Add or edit an export invoice</h2>
+    <div class="row2">
+      <div class="field">
+        <label for="inv-number">Invoice number</label>
+        <div class="inp"><input type="text" id="inv-number" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label for="inv-date">Invoice date <span class="hint">both clocks run from it</span></label>
+        <div class="inp"><input type="date" id="inv-date"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="inv-client">Client</label>
+        <div class="inp"><input type="text" id="inv-client" autocomplete="off" list="clients"></div>
+        <datalist id="clients"></datalist>
+      </div>
+      <div class="field">
+        <label for="inv-country">Client's country</label>
+        <div class="inp"><input type="text" id="inv-country" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="field">
+      <label for="inv-description">What the invoice is for <span class="hint">your own words</span></label>
+      <div class="inp"><input type="text" id="inv-description" autocomplete="off"></div>
+    </div>
+    <div class="row3">
+      <div class="field">
+        <label for="inv-currency">Currency</label>
+        <div class="inp"><input type="text" id="inv-currency" autocomplete="off" maxlength="3" list="currencies"></div>
+        <datalist id="currencies"></datalist>
+      </div>
+      <div class="field">
+        <label for="inv-value">Invoice value <span class="hint">in that currency</span></label>
+        <div class="inp"><input type="text" id="inv-value" autocomplete="off" inputmode="decimal"></div>
+      </div>
+      <div class="field">
+        <label for="inv-inr">Value in rupees <span class="hint">as raised, for the return</span></label>
+        <div class="inp"><input type="text" id="inv-inr" autocomplete="off" inputmode="decimal"></div>
+      </div>
+    </div>
+    <div class="row3">
+      <div class="field">
+        <label for="inv-route">Route</label>
+        <select id="inv-route">
+          <option value="lut">Without payment of tax, under LUT or bond</option>
+          <option value="igst">On payment of integrated tax</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="inv-rate">IGST rate <span class="hint">the rate on your service</span></label>
+        <div class="inp has-suf"><input type="text" id="inv-rate" autocomplete="off" inputmode="decimal"><span class="suf">%</span></div>
+      </div>
+      <div class="field">
+        <label for="inv-extended">Further period allowed to <span class="hint">if one was</span></label>
+        <div class="inp"><input type="date" id="inv-extended"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="inv-96a">Rule 96A period, months <span class="hint">blank uses the setting</span></label>
+        <div class="inp"><input type="number" id="inv-96a" min="0" max="120" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="inv-fema">FEMA period, months <span class="hint">blank uses the setting</span></label>
+        <div class="inp"><input type="number" id="inv-fema" min="0" max="120" step="1"></div>
+      </div>
+    </div>
+
+    <h3 class="sub">Is this one an export of service? The five conditions of section 2(6)</h3>
+    <p class="hint">Your answers, kept with the invoice. The tool cannot know where a recipient is located or what a contract says — and it will not call a supply an export while any of these is unanswered.</p>
+    <div id="inv-conditions"></div>
+
+    <div class="field">
+      <label for="inv-notes">Notes</label>
+      <div class="inp"><input type="text" id="inv-notes" autocomplete="off"></div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" type="button" id="inv-save">Save invoice</button>
+      <button class="btn ghost" type="button" id="inv-clear">Clear the form</button>
+    </div>
+
+    <h3 class="sub">The invoice register</h3>
+    <div class="tablewrap">
+      <table class="breakdown board" id="invoice-table">
+        <thead><tr><th>Invoice</th><th>Date</th><th>Client</th><th class="num">Value</th><th class="num">Rupees</th><th>Route</th><th>s. 2(6)</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="invoice-empty" hidden>No invoices yet.</p>
+  </section>
+
+  <!-- ───────── receipts ───────── -->
+  <section class="card panel" id="panel-receipts" hidden>
+    <h2>Foreign inward remittances</h2>
+    <p class="hint">What the bank's advice or certificate says arrived. The reference, the date credited and the amount in the client's currency are what the matching works from; the rupees credited are for reconciling the statement and are never used in the realisation arithmetic.</p>
+    <div class="row3">
+      <div class="field">
+        <label for="rem-ref">Reference <span class="hint">FIRC, IRM or advice number</span></label>
+        <div class="inp"><input type="text" id="rem-ref" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label for="rem-date">Date credited</label>
+        <div class="inp"><input type="date" id="rem-date"></div>
+      </div>
+      <div class="field">
+        <label for="rem-remitter">Remitter <span class="hint">as the advice spells it</span></label>
+        <div class="inp"><input type="text" id="rem-remitter" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="row3">
+      <div class="field">
+        <label for="rem-currency">Currency</label>
+        <div class="inp"><input type="text" id="rem-currency" autocomplete="off" maxlength="3" list="currencies"></div>
+      </div>
+      <div class="field">
+        <label for="rem-amount">Amount received</label>
+        <div class="inp"><input type="text" id="rem-amount" autocomplete="off" inputmode="decimal"></div>
+      </div>
+      <div class="field">
+        <label for="rem-charges">Charges deducted abroad <span class="hint">counted towards realisation</span></label>
+        <div class="inp"><input type="text" id="rem-charges" autocomplete="off" inputmode="decimal"></div>
+      </div>
+    </div>
+    <div class="row3">
+      <div class="field">
+        <label for="rem-inr">Rupees credited</label>
+        <div class="inp"><input type="text" id="rem-inr" autocomplete="off" inputmode="decimal"></div>
+      </div>
+      <div class="field">
+        <label for="rem-purpose">Purpose code <span class="hint">copy it from the advice</span></label>
+        <div class="inp"><input type="text" id="rem-purpose" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label for="rem-brc">Certificate number <span class="hint">BRC or FIRC, if issued</span></label>
+        <div class="inp"><input type="text" id="rem-brc" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="rem-brcdate">Certificate date</label>
+        <div class="inp"><input type="date" id="rem-brcdate"></div>
+      </div>
+      <div class="field">
+        <label for="rem-notes">Notes</label>
+        <div class="inp"><input type="text" id="rem-notes" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" type="button" id="rem-save">Save receipt</button>
+      <button class="btn ghost" type="button" id="rem-clear">Clear the form</button>
+    </div>
+
+    <h3 class="sub">Receipts, and what each one has been put against</h3>
+    <div id="receipt-list"></div>
+    <p class="empty" id="receipt-empty" hidden>No receipts yet.</p>
+
+    <h3 class="sub">Map part of a receipt to an invoice by hand</h3>
+    <p class="hint">A bank credit says what arrived, not what it was for. The suggestion button proposes a spread; this is where you correct it. An amount of nought removes a mapping.</p>
+    <div class="row3">
+      <div class="field">
+        <label for="map-ref">Receipt</label>
+        <select id="map-ref"></select>
+      </div>
+      <div class="field">
+        <label for="map-invoice">Invoice</label>
+        <select id="map-invoice"></select>
+      </div>
+      <div class="field">
+        <label for="map-amount">Amount to map</label>
+        <div class="inp"><input type="text" id="map-amount" autocomplete="off" inputmode="decimal"></div>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" type="button" id="map-save">Map it</button>
+    </div>
+  </section>
+
+  <!-- ───────── LUT ───────── -->
+  <section class="card panel" id="panel-lut" hidden>
+    <h2>Letter of Undertaking, FORM GST RFD-11</h2>
+    <div id="lut-verdict"></div>
+    <h3 class="sub">Record an undertaking</h3>
+    <div class="row3">
+      <div class="field">
+        <label for="lut-fy">Financial year <span class="hint">2026-27</span></label>
+        <div class="inp"><input type="text" id="lut-fy" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label for="lut-arn">ARN <span class="hint">the portal's acknowledgement</span></label>
+        <div class="inp"><input type="text" id="lut-arn" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label for="lut-filed">Furnished on <span class="hint">cover starts here, not on 1 April</span></label>
+        <div class="inp"><input type="date" id="lut-filed"></div>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" type="button" id="lut-save">Save undertaking</button>
+    </div>
+
+    <h3 class="sub">Year by year</h3>
+    <div class="tablewrap">
+      <table class="breakdown board" id="lut-table">
+        <thead><tr><th>Year</th><th>ARN</th><th>Furnished</th><th class="num">Invoices</th><th class="num">Not covered</th><th class="num">Rupee value</th><th>Checklist</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <h3 class="sub">Filing checklist</h3>
+    <p class="hint">What to have in hand before furnishing the undertaking for the year chosen above. Ticks are saved per year.</p>
+    <div id="lut-checklist"></div>
+    <p class="note">This tool watches the year and keeps the checklist. It does not build the RFD-11 submission pack — the witnesses, the undertakings in plain language, the portal walkthrough. A sibling tool in Open MSME does that, and two tools holding the same form would be two tools to keep current: <code>lut-autopilot-annual-rfd-11-pack</code>.</p>
+  </section>
+
+  <!-- ───────── worksheet ───────── -->
+  <section class="card panel" id="panel-worksheet" hidden>
+    <h2>Zero-rated export reporting worksheet</h2>
+    <div class="row2">
+      <div class="field">
+        <label for="ws-period">Return period</label>
+        <select id="ws-period"></select>
+      </div>
+      <div class="field">
+        <label for="ws-view">View</label>
+        <select id="ws-view">
+          <option value="period">One month, invoice by invoice</option>
+          <option value="year">The whole financial year, month by month</option>
+        </select>
+      </div>
+    </div>
+    <div id="worksheet-body"></div>
+    <div class="btnrow">
+      <a class="btn ghost" id="dl-worksheet" href="/api/worksheet.csv" download>Download the Table 6A worksheet</a>
+    </div>
+  </section>
+
+  <!-- ───────── the test ───────── -->
+  <section class="card panel" id="panel-test" hidden>
+    <h2>Is this supply an export of service?</h2>
+    <p class="hint">Six questions, answered before you raise the invoice. Nothing here is saved: it is the same test the invoice form runs, with nothing attached to it.</p>
+    <div id="test-conditions"></div>
+    <div id="test-verdict"></div>
+  </section>
+
+  <!-- ───────── data ───────── -->
+  <section class="card panel" id="panel-data" hidden>
+    <h2>Your registration</h2>
+    <div class="row2">
+      <div class="field">
+        <label for="biz-name">Legal name</label>
+        <div class="inp"><input type="text" id="biz-name" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label for="biz-gstin">GSTIN <span class="hint">shape is checked, nothing more</span></label>
+        <div class="inp"><input type="text" id="biz-gstin" autocomplete="off" maxlength="15"></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="biz-bank">Authorised dealer bank <span class="hint">who answers every question about a realisation period</span></label>
+        <div class="inp"><input type="text" id="biz-bank" autocomplete="off"></div>
+      </div>
+      <div class="field">
+        <label for="biz-notes">Notes</label>
+        <div class="inp"><input type="text" id="biz-notes" autocomplete="off"></div>
+      </div>
+    </div>
+
+    <h2>Periods and rates — check current rules</h2>
+    <p class="hint">Every figure below is a default, not a fact about today. A realisation period, an interest rate and a tax rate are all set by notification and all of them have been changed. The tool's arithmetic follows your figure once you have set one.</p>
+    <div class="row3">
+      <div class="field">
+        <label for="set-96a">Rule 96A period, months <span class="hint">one year in rule 96A(1)(b)</span></label>
+        <div class="inp"><input type="number" id="set-96a" min="1" max="120" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="set-grace">Days to pay after it expires <span class="hint">fifteen in rule 96A</span></label>
+        <div class="inp"><input type="number" id="set-grace" min="0" max="365" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="set-fema">FEMA period, months <span class="hint">ask your AD bank</span></label>
+        <div class="inp"><input type="number" id="set-fema" min="1" max="120" step="1"></div>
+      </div>
+    </div>
+    <div class="row3">
+      <div class="field">
+        <label for="set-interest">Interest rate a year <span class="hint">section 50(1), as notified</span></label>
+        <div class="inp has-suf"><input type="text" id="set-interest" inputmode="decimal"><span class="suf">%</span></div>
+      </div>
+      <div class="field">
+        <label for="set-days">Days in a year <span class="hint">for apportioning it</span></label>
+        <div class="inp"><input type="number" id="set-days" min="360" max="366" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="set-rate">Default IGST rate on a new invoice</label>
+        <div class="inp has-suf"><input type="text" id="set-rate" inputmode="decimal"><span class="suf">%</span></div>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="set-watch">Start chasing, days before the earliest deadline</label>
+        <div class="inp"><input type="number" id="set-watch" min="0" max="3650" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="set-urgent">Turn red, days before it</label>
+        <div class="inp"><input type="number" id="set-urgent" min="0" max="3650" step="1"></div>
+      </div>
+    </div>
+    <div class="row3">
+      <div class="field">
+        <label for="set-lutremind">LUT reminder, days before 31 March</label>
+        <div class="inp"><input type="number" id="set-lutremind" min="0" max="365" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="set-luturgent">LUT red, days before it</label>
+        <div class="inp"><input type="number" id="set-luturgent" min="0" max="365" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="set-currency">Currency a new invoice starts in</label>
+        <div class="inp"><input type="text" id="set-currency" maxlength="3"></div>
+      </div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" type="button" id="set-save">Save settings</button>
+      <button class="btn ghost" type="button" id="set-reset">Back to the shipped defaults</button>
+    </div>
+
+    <h2>Spreadsheets</h2>
+    <p class="hint">Your invoices are already in something and your receipts are on a bank statement. Paste the columns rather than retyping them: the header is matched by name, a comma or a tab both work, and a bad row produces a warning naming the line instead of a refused file.</p>
+    <div class="field">
+      <label for="import-kind">What am I pasting?</label>
+      <select id="import-kind">
+        <option value="invoices">Export invoices</option>
+        <option value="remittances">Foreign inward remittances</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="import-mode">Merge or replace</label>
+      <select id="import-mode">
+        <option value="merge">Merge into what is there</option>
+        <option value="replace">Replace that register (the mappings go with it)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="import-file">Choose a CSV file</label>
+      <input type="file" id="import-file" accept=".csv,.tsv,.txt,text/csv">
+    </div>
+    <div id="import-report"></div>
+    <div class="btnrow">
+      <a class="btn ghost" href="/api/invoices.csv" download>Download the invoices</a>
+      <a class="btn ghost" href="/api/remittances.csv" download>Download the receipts</a>
+    </div>
+
+    <h2>Where your data is</h2>
+    <p class="hint">One JSON file, written with owner-only permissions and written atomically, so an interrupted write cannot corrupt what you already had. Back it up by copying that one file. It holds your invoices, receipts, mappings, undertakings and settings.</p>
+    <pre id="data-file-full"></pre>
+    <p class="note">Nothing leaves this machine. The interface is embedded in the binary, the tool binds to the loopback address, and it makes no outbound network call of any kind — no account, no telemetry, no update check, no third-party script or font, and no connection to the GST portal, to DGFT or to your bank. Nothing here is filed on your behalf.</p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Open MSME · free tools for small businesses · MIT licensed</span>
+    <span><a href="https://sreenivas-sadhu-prabhakara.github.io/export-services-gst-lut-helper/">About this tool</a></span>
+  </div>
+</footer>
+
+<script src="assets/ui.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'">
+<title>Export-of-Services GST &amp; LUT Helper · Open MSME</title>
+<meta name="description" content="A free, single-binary tool for Indian agencies, studios and freelancers invoicing clients abroad: the section 2(6) export-of-service test per invoice, a FIRC-to-invoice matcher that watches both the rule 96A and the FEMA realisation clocks, the LUT year and its checklist, and the zero-rated worksheet for GSTR-1 Table 6A and GSTR-3B Table 3.1(b).">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> Export Services GST &amp; LUT <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Services · India · exporters of services</p>
+    <h1>Export of services: the LUT, the FIRCs and the zero-rated worksheet</h1>
+    <p class="lede">Zero-rating is not a reward for having a foreign client. An export of service has five conditions, two realisation deadlines that run from the invoice date at different lengths, and an undertaking that has to be furnished <em>before</em> the invoice. This keeps all three in one register and tells you where each invoice stands.</p>
+    <div class="who">
+      <span class="pill">Agencies, studios, consultants and freelancers with overseas clients</span>
+      <span class="pill reg">IGST Act s. 2(6) &amp; s. 16 · CGST Rules r. 96A · FORM GST RFD-11 · FEMA</span>
+      <span class="pill">One binary, runs on your own machine</span>
+    </div>
+  </section>
+
+  <div class="prose">
+
+    <h2>What it does</h2>
+
+    <p><strong>It runs the test before it calls anything an export.</strong> "Export of services" is defined in <strong>section 2(6) of the Integrated Goods and Services Tax Act, 2017</strong> and it has five conditions, every one of which must hold. The tool asks the four that do not depend on the money, keeps your answers with the invoice, and refuses to call a supply an export while any of them is unanswered. It asks two more questions that decide the third condition for a service business — whether you are an <strong>intermediary</strong>, and whether the service was <strong>performed in India</strong> — because those are where an agency's zero-rating actually fails.</p>
+
+    <p><strong>It matches the money to the invoices, many to many.</strong> A client settling four months of retainers in one wire, and one large invoice paid in three instalments, are both ordinary. Record each foreign inward remittance as the bank's advice states it; map part of a receipt to each invoice it settles. Every mapping is checked four ways: the two have to be in the same currency, the amount cannot exceed what is left of the receipt, it cannot exceed what is left of the invoice, and neither side may be unknown. The tool proposes a spread — the remitter's own invoices first, then whichever deadline falls earliest — and you correct it before it is saved.</p>
+
+    <p><strong>It watches two clocks, not one.</strong> They run from the same invoice date and expire on different days, with different consequences.</p>
+    <ul>
+      <li><strong>Rule 96A.</strong> Under <strong>rule 96A of the Central Goods and Services Tax Rules, 2017</strong>, a person exporting without paying integrated tax furnishes a bond or Letter of Undertaking binding themselves to pay the tax with interest if, for a service, the payment is not received in convertible foreign exchange within <strong>one year from the date of issue of the invoice</strong> — or such further period as the Commissioner may allow — the tax and interest falling due within fifteen days after. Miss it and there is a payment to make.</li>
+      <li><strong>FEMA.</strong> Under the <strong>Foreign Exchange Management Act, 1999</strong> and the <strong>Foreign Exchange Management (Export of Goods and Services) Regulations, 2015</strong>, the full value of an export is to be realised within the period the Reserve Bank prescribes. That is a matter between you, your authorised dealer bank and the Reserve Bank — and the period has been changed before.</li>
+    </ul>
+
+    <p><strong>It keeps the undertaking honest about its own date.</strong> A Letter of Undertaking is valid for the financial year it is tendered in, so a new one is needed from 1 April every year. The tool records the year, the ARN and <em>the date it was furnished</em> — and an invoice raised before that date is flagged as not covered, however early in the year it was, because rule 96A wants the undertaking furnished before the export.</p>
+
+    <p><strong>It builds the worksheet both returns are keyed from.</strong> A zero-rated export is reported invoice by invoice in <strong>Table 6A of FORM GSTR-1</strong> and in total in <strong>Table 3.1(b) of FORM GSTR-3B</strong>. The tool builds both from the same rows so they cannot drift, splits the two routes (without payment of tax, and on payment of integrated tax), leaves out any invoice your own answers say is not an export, and puts the warnings next to the figures.</p>
+
+    <h2>Who it's for</h2>
+    <p>Indian businesses that invoice clients abroad for <strong>services</strong>: design and development studios, marketing and content agencies, consultants, architects and engineers, accountants and lawyers with overseas clients, back-office and support providers, and freelancers large enough to be registered. The ones without a tax department, where the person chasing the invoice is also the person who did the work.</p>
+    <p>It is for services, not goods. A goods exporter has shipping bills, port codes and EDPMS, and a different tool in this catalogue — <code>export-proceeds-radar-edpms-ebrc</code> — follows those. This one starts from the invoice, because a service export has no shipping bill.</p>
+
+    <h2>The rules it implements</h2>
+
+    <h3>The five conditions of an export of service</h3>
+    <p><strong>IGST Act, 2017, section 2(6)</strong>. All five must hold:</p>
+    <ul>
+      <li>the supplier of service is located in India;</li>
+      <li>the recipient of service is located outside India;</li>
+      <li>the place of supply of service is outside India, determined under section 13;</li>
+      <li>payment has been received in convertible foreign exchange, or in Indian rupees wherever permitted by the Reserve Bank of India; and</li>
+      <li>the supplier and the recipient are not merely establishments of a distinct person in accordance with Explanation 1 to section 8.</li>
+    </ul>
+    <p>The fourth is not a checkbox in this tool. It is answered by the money, and the money is in the remittance register — which is why the matcher and the test are the same screen's two halves.</p>
+
+    <h3>The two questions that catch service businesses</h3>
+    <p><strong>The intermediary.</strong> An <strong>intermediary</strong> is defined in <strong>section 2(13)</strong> of the IGST Act, and by <strong>section 13(8)(b)</strong> the place of supply of an intermediary service is the <em>location of the supplier</em> — which is in India. The third condition therefore fails however foreign the client is. A person who supplies the main service on their own account is not an intermediary; a person who arranges or facilitates a supply between a foreign principal and somebody else may well be. The line has been litigated and it turns on the contract, so the tool asks and records your answer rather than deciding.</p>
+    <p><strong>Performance in India.</strong> By <strong>section 13(3)</strong>, where a service requires goods to be made available to the supplier, or requires the physical presence of the recipient, the place of supply is where the service is actually performed. Testing or repair on a client's goods, training delivered in person, a service to an individual who is in front of you: performed here, supplied here. Work done remotely on information a client sent is not caught by this.</p>
+
+    <h3>The undertaking</h3>
+    <p><strong>IGST Act section 16</strong> makes an export of services a zero-rated supply, and allows it either without payment of integrated tax under a bond or Letter of Undertaking, or on payment of integrated tax with a refund of the tax paid. <strong>CGST Rules rule 96A</strong> is the bond-or-LUT route: <strong>FORM GST RFD-11</strong>, furnished <em>prior to export</em>. <strong>Notification No. 37/2017 – Central Tax, dated 4 October 2017</strong> extended the LUT in place of a bond to all registered persons exporting without payment of integrated tax, except a person prosecuted for an offence where the tax evaded exceeds two hundred and fifty lakh rupees, and makes it valid for the financial year in which it is tendered.</p>
+
+    <h3>What it costs when the money does not arrive</h3>
+    <p>Where rule 96A bites, the tax is payable with interest under <strong>section 50(1) of the CGST Act, 2017</strong>. That rate is notified, and the tool ships it as an editable parameter rather than a constant. The apportionment the tool uses — tax on the unrealised share of the invoice's rupee value — is <strong>its own convention and is labelled as one</strong>: rule 96A says the tax is payable where the payment is not received; it does not spell out the arithmetic for a part payment. Take advice before paying on that basis.</p>
+
+    <h3>The two tables</h3>
+    <p><strong>FORM GSTR-1, Table 6A</strong> for the invoices and <strong>FORM GSTR-3B, Table 3.1(b)</strong> for the zero-rated total. A service export has no shipping bill and no port code, so the columns that ask for them do not apply to it. The tool's worksheet shows the route code the offline utility uses for each — WPAY for an export on payment of integrated tax, WOPAY for one without — and tells you to check the current format before keying anything in.</p>
+
+    <h2>Every figure is a parameter, and here is why</h2>
+    <p>A sibling tool in this catalogue once shipped a realisation period as a constant. The Reserve Bank changed the period by circular, and the tool went on confidently printing due dates that were months out. Nobody could see it was wrong, because a wrong date looks exactly like a right one.</p>
+    <p>So in this tool a period, a rate or a threshold that an authority can change by notification is a <strong>parameter</strong>, never a constant. They all live in one file, <code>internal/exportsvc/params.go</code>, every one is editable in the interface and labelled <em>check current rules</em>, and the arithmetic always follows your figure once you have set one.</p>
+
+    <details class="assumptions">
+      <summary>Every figure the tool ships, and what it is</summary>
+      <p><strong>Rule 96A period — 12 months.</strong> The one year in rule 96A(1)(b), reckoned from the date of issue of the invoice. Editable per registration and per invoice, with a field for a further period actually allowed.</p>
+      <p><strong>Days to pay after it expires — 15.</strong> The fifteen days in rule 96A.</p>
+      <p><strong>FEMA realisation period — 9 months, and this is the one to check.</strong> The general period under the 2015 Regulations has been nine months from the date of invoice for a service. The Reserve Bank has changed it before — it was relaxed to fifteen months for exports made up to 31 July 2020 — and it may differ for a special economic zone unit, a status holder, or a warehouse abroad. Confirm the period that applies to you with your AD bank. Editable per registration and per invoice.</p>
+      <p><strong>Interest — 18 per cent a year.</strong> The rate notified under section 50(1) of the CGST Act. A notified rate can be changed by notification, so it is editable and labelled.</p>
+      <p><strong>Days in a year — 365.</strong> The denominator used to apportion that annual rate across days of delay. A convention, editable.</p>
+      <p><strong>Chase at 90 days, red at 30.</strong> This tool's own convention for when an unrealised invoice starts showing amber and red before its earliest deadline. Not a requirement of anybody.</p>
+      <p><strong>LUT reminder 31 days before 31 March, red at 7.</strong> Also this tool's own convention.</p>
+      <p><strong>No GST rate for any service, anywhere in this tool.</strong> There is no service-rate table here and there is not going to be one. The rate on your service follows your own classification; the only rate the tool uses is the one you type on the invoice. With no rate recorded, the tool says so rather than guessing one.</p>
+      <p><strong>No purpose-code table.</strong> The Reserve Bank purpose code is whatever your bank reported the receipt under. The tool stores what you copy from the advice and asserts nothing about which code is right for your service.</p>
+      <p><strong>No refund workflow.</strong> Claiming the refund — of unutilised input tax credit on the LUT route, or of the tax paid on the other — is a filing, with its own forms, its own time limit and its own arithmetic. This tool does not go there, and does not pretend to.</p>
+      <p><strong>Bank charges deducted abroad.</strong> Recorded separately and added back when working out how much of an invoice a receipt settles, on the footing that the client paid them and the advice evidences the deduction. Confirm with your AD bank how they report it before relying on it.</p>
+      <p><strong>The GSTIN check.</strong> Shape only — two digits, a ten-character PAN, three more characters. The check character is not verified here; a sibling tool does that, and the same arithmetic in two places is two places for it to drift.</p>
+    </details>
+
+    <h2>A worked example</h2>
+    <p>An agency in Bengaluru invoices a US client on <strong>10 April 2026</strong>, USD 5,000.00, rupee value ₹4,15,000.00, under the 2026-27 Letter of Undertaking furnished on 2 April. The client pays USD 3,000.00 on 20 May, and the correspondent bank takes USD 25.00 off on the way.</p>
+    <pre>Rule 96A due    2027-04-10   invoice date + 12 months
+Pay by          2027-04-25   + 15 days, if it bites
+FEMA due        2027-01-10   invoice date + 9 months  (check current rules)
+Earliest        2027-01-10   — the one the board counts down to
+
+Received        USD 3,025.00 (3,000.00 credited + 25.00 taken abroad) = 60%
+Outstanding     USD 1,975.00</pre>
+    <p>On 1 May 2027, with the balance still outstanding, the board turns the row red and prices what rule 96A would cost: two fifths of the rupee value is unrealised, so ₹1,66,000.00 at the invoice's own 18 per cent is <strong>₹29,880.00 of tax</strong>, plus interest at the notified rate for the days past 25 April — with the apportionment labelled as the tool's convention, not as a computation of the liability.</p>
+    <p>And the April worksheet shows the invoice in Table 6A at ₹4,15,000.00, WOPAY, with no tax, and the same figure in GSTR-3B Table 3.1(b) — unless a condition of section 2(6) was answered no, in which case it is listed separately as left out, with the reason, because an ordinary taxable supply does not belong in Table 6A at all.</p>
+
+    <h2>Install &amp; run</h2>
+    <p>One binary, nothing outside the Go standard library. With Go 1.25 or later:</p>
+    <pre># build it once, then run the binary anywhere
+go build -o export-services-gst-lut-helper .
+./export-services-gst-lut-helper
+
+# or run it straight from the source directory
+go run .
+
+# choose a different port or data file
+./export-services-gst-lut-helper -addr 127.0.0.1:8139 -data ~/exports.json
+
+# run the tests
+go test ./...</pre>
+    <p>Then open <code>http://127.0.0.1:8080/</code>. It binds to the loopback address, so it is not reachable from your network unless you deliberately change <code>-addr</code>.</p>
+    <p>Start under <strong>Data &amp; settings</strong>: your registration, then the periods and rates, each labelled <em>check current rules</em>. Then record the Letter of Undertaking for the year with the date it was furnished, and paste or type your invoices.</p>
+
+    <h2>What it stores</h2>
+    <p>One JSON file, at the path given by <code>-data</code>, printed when the tool starts and shown in the interface. It holds your invoices, receipts, mappings, undertakings, checklist ticks and settings. It is written with owner-only permissions and written atomically — to a temporary file in the same directory, then renamed into place — so an interrupted write cannot corrupt what you already had. Back it up by copying that one file.</p>
+    <p>Nothing else leaves your machine. The interface is embedded in the binary, the tool binds to loopback, and it makes <strong>no outbound network call of any kind</strong>: no account, no telemetry, no analytics, no update check, no third-party script or font, and no connection to the GST portal, to DGFT, to the Reserve Bank or to your bank. <strong>It files nothing on your behalf.</strong></p>
+    <p>Money is held as an integer count of minor units — paise, cents — and every amount carries its own currency code. There is no floating point in the arithmetic, and two currencies are never added together: a dollar invoice and a euro invoice are reported side by side, because this tool holds no exchange rate and converts nothing.</p>
+
+    <h2>Features</h2>
+    <div class="featgrid">
+      <div class="feat">
+        <h3>The section 2(6) test, per invoice</h3>
+        <p>Six questions with the provision behind each one, your answers kept with the invoice, and no verdict of "export" while any of them is unanswered. The same test runs on its own tab, for checking a supply before you raise it.</p>
+      </div>
+      <div class="feat">
+        <h3>Many-to-many matching</h3>
+        <p>One wire across four invoices, one invoice across three wires. Same-currency only, never over the receipt, never over the invoice, and the suggestion is a proposal you correct before it is saved.</p>
+      </div>
+      <div class="feat">
+        <h3>Two clocks, side by side</h3>
+        <p>The rule 96A year and the FEMA period, both from the invoice date, both editable per invoice, with a field for a further period actually allowed — and the board counts down to whichever comes first.</p>
+      </div>
+      <div class="feat">
+        <h3>LUT cover by filing date</h3>
+        <p>Not by year. An invoice raised before this year's undertaking was furnished is flagged, and the count of them sits on the board where it cannot be missed.</p>
+      </div>
+      <div class="feat">
+        <h3>Table 6A and 3.1(b) from one set of rows</h3>
+        <p>Split by route, with the invoices that fail the test listed separately rather than quietly included, and a year view for when the zero-rated turnover has to tie up in April.</p>
+      </div>
+      <div class="feat">
+        <h3>What it would cost</h3>
+        <p>Tax on the unrealised part with interest from the day it fell due, at your rates, labelled as the tool's own apportionment and not as your liability.</p>
+      </div>
+      <div class="feat">
+        <h3>Exposure per currency</h3>
+        <p>Invoiced, received, outstanding, overdue and unmapped receipts, one row per currency. Never a total across currencies.</p>
+      </div>
+      <div class="feat">
+        <h3>Spreadsheets in and out</h3>
+        <p>Paste a billing export or a bank statement: headers matched by name, comma or tab, a warning naming the line instead of a refused file. Everything exports as CSV.</p>
+      </div>
+      <div class="feat">
+        <h3>The LUT checklist</h3>
+        <p>What to have in hand before furnishing the RFD-11, ticked off per financial year, with the provision behind each item and the practical steps marked as practical.</p>
+      </div>
+    </div>
+
+    <h2>What this tool deliberately does not do</h2>
+    <p>Two sibling tools in Open MSME cover the ground next door, and duplicating them would be two places for the same rules to go out of date:</p>
+    <pre>LUT Autopilot (annual RFD-11 pack) — the submission pack itself: witnesses,
+the undertakings in plain language, the portal steps, the GSTIN check character
+  https://sreenivas-sadhu-prabhakara.github.io/lut-autopilot-annual-rfd-11-pack/
+
+Export Proceeds Radar (EDPMS / eBRC) — the same realisation problem for GOODS:
+shipping bills, port codes, EDPMS closure, eBRC
+  https://sreenivas-sadhu-prabhakara.github.io/export-proceeds-radar-edpms-ebrc/</pre>
+    <p>It also does not file anything, does not claim a refund, does not compute a refund, does not classify your service, does not hold an exchange rate and does not tell you whether you are an intermediary. That last one is a question for your adviser and your contract, and a tool that answered it would be guessing.</p>
+
+    <div class="note">
+      <p><strong>Every period, rate and threshold in this tool is a starting point labelled "check current rules", and all of them are editable.</strong> A realisation period is set by the Reserve Bank and has been changed; an interest rate is notified and can be renotified; the format of a return table is revised. The tool's arithmetic follows your figure once you have set one.</p>
+      <p>This is a working aid. It is not legal or tax advice, it is not a filing service, it submits nothing on your behalf, and it is connected to no government system and to no bank. It knows only what you typed in: an invoice you did not add cannot appear, a receipt you did not map counts as not received, and a condition you answered wrongly stays wrong.</p>
+      <p>Confirm every period, rate, form number and table with your tax adviser and your authorised dealer bank before you act on anything here.</p>
+    </div>
+
+  </div>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Open MSME · free tools for small businesses · MIT licensed</span>
+    <span><a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a></span>
+  </div>
+</footer>
+
+<script src="assets/ui.js"></script>
+</body>
+</html>

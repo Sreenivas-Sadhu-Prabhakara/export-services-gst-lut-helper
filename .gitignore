@@ -1,0 +1,22 @@
+# the built binary
+/export-services-gst-lut-helper
+/export-services-gst-lut-helper.exe
+
+# the register — these are somebody's clients, invoice values and bank
+# references. Never commit them.
+*-data.json
+*-data.json.tmp-*
+export-invoices.csv
+export-remittances.csv
+export-realisation-board.csv
+gstr1-table-6a-*.csv
+
+# this agent's scratch space
+.tmp/
+
+# editor and OS litter
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
