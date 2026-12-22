@@ -64,9 +64,11 @@ type Conditions struct {
 	// Explanation 1 to section 8. Answer yes when they are unconnected
 	// parties.
 	NotDistinctPerson Answer `json:"notDistinctPerson"`
-	// Intermediary — section 2(13) read with section 13(8)(b): where the
-	// service is an intermediary service, the place of supply is the location
-	// of the supplier, which is in India, so the third condition fails.
+	// Intermediary — section 2(13) read with section 13(8)(b): for a supply
+	// before 30 March 2026 the place of supply of an intermediary service is
+	// the location of the supplier, which is in India, so the third condition
+	// fails. The clause was omitted from that date and the answer no longer
+	// decides anything for a later supply: see IntermediaryRuleEnded.
 	// Answer yes only if you are arranging or facilitating a supply between
 	// two other persons rather than supplying on your own account.
 	Intermediary Answer `json:"intermediary"`
@@ -88,9 +90,9 @@ type Condition struct {
 	Answer   Answer `json:"answer"`
 	// Wanted is the answer that keeps the supply an export. Two of these
 	// questions are the other way round: an intermediary service and a service
-	// performed in India both want "no".
+	// performed in India both want "no". Empty when either answer will do.
 	Wanted Answer `json:"wanted"`
-	State  string `json:"state"` // met | failed | unanswered
+	State  string `json:"state"` // met | failed | unanswered | either
 	Note   string `json:"note"`
 }
 
@@ -109,11 +111,30 @@ type Eligibility struct {
 // Export reports whether every condition is met.
 func (e Eligibility) Export() bool { return e.Verdict == "export" }
 
-// Assess runs the section 2(6) test over one set of answers. The payment
+// intermediaryNow is said wherever an intermediary's supply is counted as an
+// export, because the tool only has the invoice date to go by.
+const intermediaryNow = "You answered that you are an intermediary. From 30 March 2026 that no longer stops a supply being an export (section 13(8)(b) was omitted by the Finance Act, 2026), so this one is judged on the other conditions. The tool goes by the date given. If the service was supplied before 30 March 2026, the old rule still holds: the place of supply was India and tax was payable. Take advice on a supply that ran across that date."
+
+// Assess runs the section 2(6) test over one set of answers for a supply on a
+// date; for an invoice that is the invoice date. The payment
 // condition — section 2(6)(iv) — is not in here: it is answered by the money,
 // and the money is in the remittance register, so Realisation answers it and
 // Radar brings the two together.
-func Assess(c Conditions) Eligibility {
+func Assess(c Conditions, on Date) Eligibility {
+	intermediary := Condition{
+		Key:      "intermediary",
+		Question: "Are you an intermediary — arranging or facilitating a supply between two other persons?",
+		Cite:     "IGST Act, 2017, section 2(13) with section 13(8)(b), for a supply before 30 March 2026",
+		Answer:   c.Intermediary,
+		Wanted:   AnswerNo,
+		Note:     "This is the trap for a supply before 30 March 2026. The place of supply of an intermediary service was the location of the supplier, which is in India, so the third condition fails however foreign the client is. A person who supplies the main service on their own account is not an intermediary; a person who finds customers for a foreign principal, or arranges a supply between the principal and someone else, may well be. This has been litigated and the dividing line turns on the contract. From 30 March 2026 the rule is gone.",
+	}
+	afterIntermediaryRule := !on.Before(IntermediaryRuleEnded)
+	if afterIntermediaryRule {
+		intermediary.Cite = "IGST Act, 2017, section 2(13) with section 13(2); section 13(8)(b) omitted from 30 March 2026 by the Finance Act, 2026, section 157"
+		intermediary.Wanted = AnswerUnknown
+		intermediary.Note = "Either answer will do for a supply from 30 March 2026. Until then the place of supply of an intermediary service was India, whoever the client was. That rule was removed, and the general rule now applies: the place of supply is the location of the recipient. The answer is kept as a record, and it still decides a supply made before that date."
+	}
 	rows := []Condition{
 		{
 			Key:      "supplierInIndia",
@@ -137,7 +158,7 @@ func Assess(c Conditions) Eligibility {
 			Cite:     "IGST Act, 2017, section 2(6)(iii) with section 13",
 			Answer:   c.PlaceOfSupplyOutsideIndia,
 			Wanted:   AnswerYes,
-			Note:     "Section 13(2) is the general rule: the place of supply is the location of the recipient. The sub-sections after it are exceptions, two of which catch service businesses most often and are asked separately below.",
+			Note:     "Section 13(2) is the general rule: the place of supply is the location of the recipient. The sub-sections after it are exceptions. The ones that catch service businesses most often are asked separately below.",
 		},
 		{
 			Key:      "notDistinctPerson",
@@ -147,14 +168,7 @@ func Assess(c Conditions) Eligibility {
 			Wanted:   AnswerYes,
 			Note:     "An Indian branch invoicing its own foreign head office, or a foreign company's project office in India invoicing the company, is caught by this condition. Two separately incorporated companies are not establishments of one person merely because they share a shareholder.",
 		},
-		{
-			Key:      "intermediary",
-			Question: "Are you an intermediary — arranging or facilitating a supply between two other persons?",
-			Cite:     "IGST Act, 2017, section 2(13) with section 13(8)(b)",
-			Answer:   c.Intermediary,
-			Wanted:   AnswerNo,
-			Note:     "This is the trap. For an intermediary service the place of supply is the location of the supplier, which is in India, so the third condition fails however foreign the client is. A person who supplies the main service on their own account is not an intermediary; a person who finds customers for a foreign principal, or arranges a supply between the principal and someone else, may well be. This has been litigated and the dividing line turns on the contract.",
-		},
+		intermediary,
 		{
 			Key:      "performanceInIndia",
 			Question: "Was the service performed on goods made available to you, or on a person physically present, in India?",
@@ -168,6 +182,8 @@ func Assess(c Conditions) Eligibility {
 	out := Eligibility{Conditions: make([]Condition, 0, len(rows))}
 	for _, row := range rows {
 		switch {
+		case row.Wanted == AnswerUnknown:
+			row.State = "either"
 		case row.Answer == AnswerUnknown:
 			row.State = "unanswered"
 			out.Unanswered = append(out.Unanswered, row.Key)
@@ -191,6 +207,13 @@ func Assess(c Conditions) Eligibility {
 	default:
 		out.Verdict = "export"
 		out.Headline = "On these answers the four conditions of section 2(6) that do not depend on the money are met. The fifth — payment in convertible foreign exchange — is answered by the remittance register."
+	}
+
+	if afterIntermediaryRule && c.Intermediary == AnswerYes {
+		out.Notes = append(out.Notes, intermediaryNow)
+		if c.PlaceOfSupplyOutsideIndia == AnswerNo {
+			out.Notes = append(out.Notes, "You also answered that the place of supply is not outside India. If the only reason was that you are an intermediary, that reason ended on 30 March 2026: look at the answer again.")
+		}
 	}
 
 	out.Notes = append(out.Notes,

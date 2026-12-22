@@ -24,7 +24,7 @@ const (
 	// StageDueSoon: inside the final warning window.
 	StageDueSoon Stage = "due-soon"
 	// StageFEMAOverdue: past the realisation period the AD bank works to, but
-	// still inside the rule 96A year.
+	// still inside the rule 96A period.
 	StageFEMAOverdue Stage = "fema-overdue"
 	// StageRule96AOverdue: past the rule 96A period. Integrated tax with
 	// interest falls due on the unrealised part.
@@ -69,7 +69,7 @@ func (s Stage) Label() string {
 	case StageFEMAOverdue:
 		return "Past the FEMA period"
 	case StageRule96AOverdue:
-		return "Past the rule 96A year"
+		return "Past the rule 96A period"
 	case StageNotExport:
 		return "Not an export of service"
 	default:
@@ -190,6 +190,9 @@ type Realisation struct {
 	Rule96ABasis string `json:"rule96ABasis"`
 	FEMADue      Date   `json:"femaDue"`
 	FEMABasis    string `json:"femaBasis"`
+	// FEMAShorter is the date the shorter period would give, set only while
+	// nobody has confirmed which period applies: see params.go.
+	FEMAShorter Date `json:"femaShorter"`
 	// EarliestDue is whichever of the two comes first, and DaysToEarliest is
 	// the countdown shown on the board. Negative means it has gone by.
 	EarliestDue    Date `json:"earliestDue"`
@@ -223,7 +226,7 @@ func (r *Register) Realise(inv Invoice, asOf Date) Realisation {
 		INRPaise:      inv.INRPaise,
 		INRText:       "INR " + FormatMinor(inv.INRPaise),
 		Cover:         r.CoverFor(inv),
-		Eligibility:   Assess(inv.Conditions),
+		Eligibility:   Assess(inv.Conditions, inv.Date),
 		Receipts:      []Receipt{},
 		Flags:         []string{},
 	}
@@ -247,26 +250,26 @@ func (r *Register) Realise(inv Invoice, asOf Date) Realisation {
 		})
 	}
 
-	// The two clocks. Both run from the invoice date; an extension recorded on
-	// the invoice replaces the rule 96A date, because that is the one a
-	// further period under rule 96A is granted against.
+	// The two clocks. Both run from the invoice date. FEMA comes first, because
+	// for an invoice from 10 July 2024 rule 96A follows it when it is later. A
+	// further period the Commissioner allowed replaces the rule 96A date.
 	months96A := inv.Rule96AMonths
 	if months96A == 0 {
 		months96A = s.Rule96AMonths
 	}
-	monthsFEMA := inv.FEMAMonths
-	if monthsFEMA == 0 {
-		monthsFEMA = s.FEMAMonths
-	}
+	out.FEMADue, out.FEMABasis, out.FEMAShorter = femaDue(inv, s)
 	out.Rule96ADue = AddMonths(inv.Date, months96A)
 	out.Rule96ABasis = fmt.Sprintf("invoice date plus %d months (rule 96A(1)(b) — check current rules)", months96A)
 	if !inv.ExtendedTo.Zero() {
 		out.Rule96ADue = inv.ExtendedTo
 		out.Rule96ABasis = fmt.Sprintf("a further period allowed, to %s, in place of the %d months", inv.ExtendedTo, months96A)
 	}
+	own96A := out.Rule96ADue
+	if !inv.Date.Before(Rule96AFollowsFEMAFrom) && out.FEMADue.After(out.Rule96ADue) {
+		out.Rule96ADue = out.FEMADue
+		out.Rule96ABasis = fmt.Sprintf("the FEMA date, because it is later than the %d months or further period on this invoice (rule 96A(1)(b) since 10 July 2024 — check current rules)", months96A)
+	}
 	out.Rule96APayBy = AddDays(out.Rule96ADue, s.Rule96AGraceDays)
-	out.FEMADue = AddMonths(inv.Date, monthsFEMA)
-	out.FEMABasis = fmt.Sprintf("invoice date plus %d months (FEMA realisation period — a default, check current rules with your AD bank)", monthsFEMA)
 
 	out.EarliestDue = out.Rule96ADue
 	if out.FEMADue.Before(out.EarliestDue) {
@@ -284,19 +287,25 @@ func (r *Register) Realise(inv Invoice, asOf Date) Realisation {
 		out.NextAction = "Received in full. Keep the bank's advice, or the certificate where one was issued, with the invoice."
 	case asOf.After(out.Rule96ADue):
 		out.Stage = StageRule96AOverdue
-		out.NextAction = fmt.Sprintf("Past the rule 96A period. Integrated tax on the unrealised part, with interest, was to be paid by %s. Ask your adviser, and ask whether a further period can still be sought from the Commissioner.", out.Rule96APayBy)
+		out.NextAction = fmt.Sprintf("Past the rule 96A period. Integrated tax on the unrealised part, with interest, was to be paid by %s. Ask your adviser, and ask whether a further period can still be sought from the Commissioner. If your bank has extended the FEMA date, record it on the invoice.", out.Rule96APayBy)
 	case asOf.After(out.FEMADue):
 		out.Stage = StageFEMAOverdue
-		out.NextAction = "Past the realisation period your AD bank works to, with the rule 96A year still running. Talk to the bank about an extension, and chase the client."
+		out.NextAction = "Past the realisation period your AD bank works to, with the rule 96A period still running. Talk to the bank about an extension, and chase the client."
 	case out.DaysToEarliest <= s.UrgentDays:
 		out.Stage = StageDueSoon
 		out.NextAction = "Chase the client now, and ask the bank what it needs if the money is going to be late."
 	case out.DaysToEarliest <= s.WatchDays:
 		out.Stage = StageWatch
 		out.NextAction = "Chase the client."
+	case !out.FEMAShorter.Zero() && DaysBetween(asOf, out.FEMAShorter) <= s.WatchDays:
+		out.Stage = StageWatch
+		out.NextAction = fmt.Sprintf("Ask your bank which FEMA period applies to this invoice, and chase the client meanwhile. On the shorter reading the date is %s.", out.FEMAShorter)
 	default:
 		out.Stage = StageOpen
 		out.NextAction = "Nothing to do yet."
+		if !out.FEMAShorter.Zero() {
+			out.NextAction = "Ask your bank which FEMA period applies to this invoice, and enter it there."
+		}
 	}
 	out.StageLabel = out.Stage.Label()
 
@@ -308,6 +317,13 @@ func (r *Register) Realise(inv Invoice, asOf Date) Realisation {
 	// Flags are the things worth saying whatever the stage is.
 	if !out.Cover.Covered() {
 		out.Flags = append(out.Flags, out.Cover.Note)
+	}
+	if outstanding > 0 && !out.FEMAShorter.Zero() {
+		out.Flags = append(out.Flags, fmt.Sprintf("FEMA date not confirmed. The Reserve Bank allowed fifteen months from 14 November 2025 and went back to nine on 5 June 2026, without saying what an invoice in between keeps. This tool shows %s. If your bank says nine months, the FEMA date is %s and the rule 96A date is %s. Enter the period the bank confirms on the invoice.",
+			out.FEMADue, out.FEMAShorter, own96A))
+	}
+	if inv.Conditions.Intermediary == AnswerYes && !inv.Date.Before(IntermediaryRuleEnded) {
+		out.Flags = append(out.Flags, intermediaryNow)
 	}
 	if out.Eligibility.Verdict == "unanswered" {
 		out.Flags = append(out.Flags, fmt.Sprintf("%d of the section 2(6) questions have not been answered for this invoice.", len(out.Eligibility.Unanswered)))
@@ -331,6 +347,34 @@ func (r *Register) Realise(inv Invoice, asOf Date) Realisation {
 		}
 	}
 	return out
+}
+
+// femaDue works out the FEMA date of one invoice, what it rests on, and the
+// shorter date where the period is not settled. The bank's own extension wins,
+// then a period on the invoice, then one in the settings, then the table.
+func femaDue(inv Invoice, s Settings) (due Date, basis string, shorter Date) {
+	if !inv.FEMAExtendedTo.Zero() {
+		return inv.FEMAExtendedTo, fmt.Sprintf("extended by your bank to %s", inv.FEMAExtendedTo), Date{}
+	}
+	if inv.FEMAMonths > 0 {
+		return AddMonths(inv.Date, inv.FEMAMonths), fmt.Sprintf("invoice date plus %d months, the FEMA period entered on this invoice", inv.FEMAMonths), Date{}
+	}
+	if s.FEMAMonths > 0 {
+		return AddMonths(inv.Date, s.FEMAMonths), fmt.Sprintf("invoice date plus %d months, the FEMA period in your settings — check current rules with your AD bank", s.FEMAMonths), Date{}
+	}
+	p := FEMAPeriodOn(inv.Date)
+	months, basis := p.Months, p.Basis
+	if p.INRMonths != p.Months {
+		if inv.Currency == "INR" {
+			months, basis = p.INRMonths, basis+", invoiced in rupees"
+		} else {
+			basis += fmt.Sprintf("; if it is settled in rupees the period is %d months, so enter that on the invoice", p.INRMonths)
+		}
+	}
+	if p.UnconfirmedMonths > 0 {
+		shorter = AddMonths(inv.Date, p.UnconfirmedMonths)
+	}
+	return AddMonths(inv.Date, months), fmt.Sprintf("invoice date plus %d months (%s — check current rules)", months, basis), shorter
 }
 
 func (r *Register) exposure(inv Invoice, outstanding int64, asOf, payBy Date) *Exposure {

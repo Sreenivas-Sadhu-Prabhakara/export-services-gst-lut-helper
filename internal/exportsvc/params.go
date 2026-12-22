@@ -1,5 +1,7 @@
 package exportsvc
 
+import "time"
+
 // Every figure this tool uses lives in this file. Each one is a default that
 // the owner overrides in the interface, and each one is labelled in the
 // interface with "check current rules".
@@ -18,17 +20,19 @@ package exportsvc
 
 // ---------- rule 96A: the clock on an export made under an LUT ----------
 //
-// CGST Rules, 2017, rule 96A — a registered person exporting without paying
-// integrated tax furnishes a bond or a Letter of Undertaking in FORM GST
-// RFD-11, binding themselves to pay the tax with interest if, for a service,
-// the payment is not received in convertible foreign exchange (or in Indian
-// rupees where the Reserve Bank permits) within ONE YEAR from the date of
-// issue of the invoice, or such further period as the Commissioner may allow.
-// The tax and interest fall due within fifteen days after the period expires.
+// CGST Rules, 2017, rule 96A(1)(b). A person exporting a service without
+// paying integrated tax binds themselves, in FORM GST RFD-11, to pay the tax
+// with interest within fifteen days after the period for the payment to arrive
+// has run out. The period runs from the date of issue of the invoice:
 //
-// The one year is reckoned from the invoice date, which is why this tool
-// treats the invoice date and not the date the work was done as the start of
-// the clock.
+//   - until 9 July 2024: one year, or such further period as the Commissioner
+//     may allow;
+//   - from 10 July 2024 (Notification No. 12/2024 - Central Tax): one year, or
+//     the period allowed under FEMA including any extension the Reserve Bank
+//     permits, WHICHEVER IS LATER, or such further period as the Commissioner
+//     may allow.
+//
+// Source: https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter10/rule96a_v1.00.html
 
 const (
 	// DefaultRule96AMonths is the one-year period in rule 96A(1)(b).
@@ -39,29 +43,103 @@ const (
 	DefaultRule96AGraceDays = 15
 )
 
+// Rule96AFollowsFEMAFrom is the first invoice date for which the tool lets the
+// FEMA date carry the rule 96A date with it. The notification does not say
+// what happens to an invoice raised before it, so those keep the one year.
+var Rule96AFollowsFEMAFrom = NewDate(2024, time.July, 10)
+
+// ---------- section 13(8)(b): the intermediary ----------
+//
+// Until 29 March 2026 the place of supply of an intermediary service was the
+// location of the supplier (IGST Act, 2017, section 13(8)(b)), so an Indian
+// intermediary could not be an exporter. Section 157 of the Finance Act, 2026
+// omitted that clause with effect from 30 March 2026, and the general rule in
+// section 13(2), the location of the recipient, applies from then.
+//
+// Source: https://www.grantthornton.in/en/insights/articles/gst-on-intermediary-services/
+
+// IntermediaryRuleEnded is the first day without section 13(8)(b).
+var IntermediaryRuleEnded = NewDate(2026, time.March, 30)
+
 // ---------- FEMA: the clock the bank and the Reserve Bank watch ----------
 //
-// A separate deadline on the same money. Under the Foreign Exchange Management
-// Act, 1999 and the Foreign Exchange Management (Export of Goods and Services)
-// Regulations, 2015, the full value of an export is to be realised and
-// repatriated within the period the Reserve Bank prescribes. The general
-// period has been nine months from the date of invoice for a service, and the
-// Reserve Bank has changed it before — it was relaxed to fifteen months for
-// exports made up to 31 July 2020 — and it may differ for a special economic
-// zone unit, a status holder or an exporter to a warehouse abroad.
+// A separate deadline on the same money, and one that has changed three times
+// in a year. For a service it runs from the invoice date. The period that
+// applies is picked by that date from the table below; an owner's own figure,
+// per registration or per invoice, always wins over the table.
 //
-// So the nine months below is a DEFAULT and not a fact about today. Confirm
-// the period that applies to you with your authorised dealer bank. The tool
-// shows both clocks side by side because they expire on different days and
-// have different consequences: the GST one costs tax and interest, the FEMA
-// one is a matter between you, your bank and the Reserve Bank.
+// The last row is the Reserve Bank's own text: Foreign Exchange Management
+// (Export and Import of Goods and Services) Regulations, 2026, Notification
+// No. FEMA 23(R)/2026-RB, regulation 5(1), as amended on 22 September 2026.
+// Source: https://www.rbi.org.in/scripts/BS_FemaNotifications.aspx?Id=13277
+//
+// The earlier rows were made under the 2015 Regulations it replaced, and the
+// split by export date comes from a secondary source only:
+// https://www.xflowpay.com/blog/realisation-and-repatriation-of-export-proceeds
+// The Reserve Bank has not said in terms whether an export of the fifteen
+// month window keeps its fifteen months, so that row is marked Unconfirmed and
+// the tool shows the nine-month date beside it.
 
 const (
-	// DefaultFEMAMonths is the general realisation period, in months from the
-	// invoice date. Editable per registration and per invoice — check current
-	// rules with your AD bank.
-	DefaultFEMAMonths = 9
+	// DefaultFEMAMonths is nought: pick the period from the table by date.
+	DefaultFEMAMonths = 0
+	// OldDefaultFEMAMonths is what this tool shipped before 22 December 2026,
+	// for every invoice whatever its date. It may be saved in somebody's
+	// settings, where it still applies until they change it.
+	OldDefaultFEMAMonths = 9
 )
+
+// FEMAPeriod is the realisation period for invoices dated From onwards.
+type FEMAPeriod struct {
+	From   Date
+	Months int
+	// INRMonths applies to an export invoiced or settled in Indian rupees.
+	INRMonths int
+	// UnconfirmedMonths is the shorter period the bank may hold you to where
+	// the sources do not settle which one applies. Nought when settled.
+	UnconfirmedMonths int
+	Basis             string
+}
+
+var femaPeriods = []FEMAPeriod{
+	{Date{}, 9, 9, 0, "invoices up to 13 November 2025, from a secondary source; confirm with your AD bank"},
+	{NewDate(2025, time.November, 14), 15, 15, 9, "invoices from 14 November 2025 to 4 June 2026, from a secondary source; confirm with your AD bank"},
+	{NewDate(2026, time.June, 5), 9, 9, 0, "invoices from 5 June to 30 September 2026, from a secondary source; confirm with your AD bank"},
+	{NewDate(2026, time.October, 1), 9, 12, 0, "invoices from 1 October 2026, FEMA 23(R)/2026-RB, regulation 5(1)"},
+}
+
+// FEMAPeriodOn is the row of the table for an invoice date.
+func FEMAPeriodOn(d Date) FEMAPeriod {
+	out := femaPeriods[0]
+	for _, p := range femaPeriods[1:] {
+		if !d.Before(p.From) {
+			out = p
+		}
+	}
+	return out
+}
+
+// ---------- the export declaration (EDF) ----------
+//
+// From 1 October 2026 an exporter of services files an Export Declaration Form
+// within thirty days from the end of the month of the invoice. One form may
+// cover every service export of the month. For a service other than software
+// it may be filed on or before the day the payment is received. It counts as
+// filed once the bank has the receipt details, for a resident individual, and
+// for anybody else where the inward remittance is not more than ten lakh
+// rupees. The bank may allow more time.
+//
+// Regulation 3 of the same 2026 Regulations, as amended on 2 November 2026
+// with effect from 1 October 2026. Check current rules.
+// Source: https://www.rbi.org.in/scripts/BS_FemaNotifications.aspx?Id=13277
+
+const (
+	EDFDays            = 30
+	EDFReceiptINRPaise = int64(10) * 100000 * MinorUnits
+)
+
+// EDFFrom is the first invoice date that needs a declaration.
+var EDFFrom = NewDate(2026, time.October, 1)
 
 // ---------- interest when the money does not arrive ----------
 //

@@ -132,9 +132,9 @@ func TestTheBoardAnswersForADateYouChoose(t *testing.T) {
 		t.Errorf("the board should carry the LUT position, got %q", early.LUTStatus.State)
 	}
 
-	late := decode[boardResponse](t, do(t, s, "GET", "/api/board?asOf=2027-05-01", ""), http.StatusOK)
+	late := decode[boardResponse](t, do(t, s, "GET", "/api/board?asOf=2027-08-01", ""), http.StatusOK)
 	if late.Rows[0].Stage != exportsvc.StageRule96AOverdue {
-		t.Fatalf("a year on it is past the rule 96A date, got %q", late.Rows[0].Stage)
+		t.Fatalf("past 10 July 2027 it is past the rule 96A date, got %q", late.Rows[0].Stage)
 	}
 	if late.Rows[0].Exposure == nil || late.Rows[0].Exposure.TaxPaise != 7470000 {
 		t.Errorf("exposure = %+v", late.Rows[0].Exposure)
@@ -248,7 +248,10 @@ func TestAssessRunsTheTestWithoutSavingAnything(t *testing.T) {
 	s := testServer(t)
 	query := "/api/assess?supplierInIndia=yes&recipientOutsideIndia=yes&placeOfSupplyOutsideIndia=yes" +
 		"&notDistinctPerson=yes&intermediary=yes&performanceInIndia=no"
-	out := decode[exportsvc.Eligibility](t, do(t, s, "GET", query, ""), http.StatusOK)
+	if now := decode[exportsvc.Eligibility](t, do(t, s, "GET", query+"&date=2026-03-30", ""), http.StatusOK); now.Verdict != "export" {
+		t.Errorf("from 30 March 2026: %q", now.Verdict)
+	}
+	out := decode[exportsvc.Eligibility](t, do(t, s, "GET", query+"&date=2026-03-29", ""), http.StatusOK)
 	if out.Verdict != "not-export" || len(out.Failed) != 1 {
 		t.Fatalf("%+v", out)
 	}
@@ -258,6 +261,61 @@ func TestAssessRunsTheTestWithoutSavingAnything(t *testing.T) {
 	}
 	if rec := do(t, s, "GET", "/api/assess?intermediary=perhaps", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("a nonsense answer gave %d", rec.Code)
+	}
+}
+
+// A data file written by the version published before 22 December 2026 opens
+// with every date as it was, says what is out of date, and moves on one click.
+func TestAnOlderDataFileKeepsItsDatesUntilAsked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.json")
+	old := `{"business":{"legalName":"Vayu","gstin":"","adBank":"","notes":""},
+	 "settings":{"rule96AMonths":12,"rule96AGraceDays":15,"femaMonths":9,"interestRate":1800,"daysInYear":365,
+	  "watchDays":90,"urgentDays":30,"lutReminderDays":31,"lutUrgentDays":7,"defaultCurrency":"USD","defaultIgstRate":0,
+	  "defaultConditions":{"supplierInIndia":"yes","recipientOutsideIndia":"","placeOfSupplyOutsideIndia":"","notDistinctPerson":"yes","intermediary":"no","performanceInIndia":"no"}},
+	 "luts":[],"remittances":[],"allocations":[],"checklistTicks":{},
+	 "invoices":[{"number":"OLD-1","date":"2026-04-10","client":"Acme","clientCountry":"","description":"","currency":"USD",
+	  "foreignMinor":500000,"inrPaise":41500000,"route":"lut","igstRate":1800,"conditions":{},"rule96AMonths":0,"femaMonths":0,"extendedTo":"","notes":""}]}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	s := NewServer(store, os.DirFS("web"))
+	dates := func() string {
+		row := decode[boardResponse](t, do(t, s, "GET", "/api/board?asOf=2026-12-22", ""), http.StatusOK).Rows[0]
+		return row.FEMADue.String() + " " + row.Rule96ADue.String()
+	}
+	if got := dates(); got != "2027-01-10 2027-04-10" {
+		t.Errorf("opened with %s", got)
+	}
+	state := decode[stateResponse](t, do(t, s, "GET", "/api/state", ""), http.StatusOK)
+	if state.StaleFEMA == nil || len(state.StaleFEMA.Changes) != 1 {
+		t.Fatalf("no notice about the saved nine months: %+v", state.StaleFEMA)
+	}
+	state = decode[stateResponse](t, do(t, s, "POST", "/api/settings/fema-by-date", ""), http.StatusOK)
+	if state.StaleFEMA != nil || state.Settings.FEMAMonths != 0 || state.Settings.WatchDays != 90 {
+		t.Errorf("after the click: %+v, notice %+v", state.Settings, state.StaleFEMA)
+	}
+	if got := dates(); got != "2027-07-10 2027-07-10" {
+		t.Errorf("after the click the dates are %s", got)
+	}
+}
+
+func TestMarkingAnExportDeclaration(t *testing.T) {
+	s := testServer(t)
+	body := strings.Replace(invoiceBody, "2026-04-10", "2026-10-10", 1)
+	decode[invoiceView](t, do(t, s, "PUT", "/api/invoice", body), http.StatusOK)
+	if rec := do(t, s, "PUT", "/api/edf", `{"period":"2026-10","done":true}`); rec.Code != http.StatusOK {
+		t.Fatalf("marking gave %d: %s", rec.Code, rec.Body.String())
+	}
+	board := decode[boardResponse](t, do(t, s, "GET", "/api/board?asOf=2026-11-05", ""), http.StatusOK)
+	if len(board.EDF) != 1 || board.EDF[0].State != "done" {
+		t.Errorf("edf = %+v", board.EDF)
+	}
+	if rec := do(t, s, "PUT", "/api/edf", `{"period":"","done":true}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a blank month gave %d", rec.Code)
 	}
 }
 

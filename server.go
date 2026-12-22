@@ -67,6 +67,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /api/lut", s.handleDeleteLUT)
 	s.mux.HandleFunc("PUT /api/checklist", s.handlePutChecklist)
 	s.mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
+	s.mux.HandleFunc("POST /api/settings/fema-by-date", s.handleFEMAByDate)
+	s.mux.HandleFunc("PUT /api/edf", s.handlePutEDF)
 	s.mux.HandleFunc("POST /api/invoices.csv", s.handleImportInvoices)
 	s.mux.HandleFunc("POST /api/remittances.csv", s.handleImportRemittances)
 }
@@ -82,14 +84,24 @@ type invoiceView struct {
 	ValueText    string `json:"valueText"`
 	INRValueText string `json:"inrValueText"`
 	RateText     string `json:"rateText"`
+	// Verdict is the section 2(6) test in a word or two, for the register.
+	Verdict string `json:"verdict"`
 }
 
 func viewInvoice(inv exportsvc.Invoice) invoiceView {
+	verdict := "met"
+	switch e := exportsvc.Assess(inv.Conditions, inv.Date); e.Verdict {
+	case "not-export":
+		verdict = "fails"
+	case "unanswered":
+		verdict = fmt.Sprintf("%d unanswered", len(e.Unanswered))
+	}
 	return invoiceView{
 		Invoice:      inv,
 		ValueText:    exportsvc.FormatMinor(inv.ForeignMinor),
 		INRValueText: exportsvc.FormatMinor(inv.INRPaise),
 		RateText:     inv.IGSTRate.String(),
+		Verdict:      verdict,
 	}
 }
 
@@ -127,6 +139,7 @@ type stateResponse struct {
 	Business       exportsvc.Business    `json:"business"`
 	Settings       exportsvc.Settings    `json:"settings"`
 	Defaults       exportsvc.Settings    `json:"defaults"`
+	StaleFEMA      *exportsvc.StaleFEMA  `json:"staleFema"`
 	LUTs           []exportsvc.LUT       `json:"luts"`
 	Invoices       []invoiceView         `json:"invoices"`
 	Remittances    []remittanceView      `json:"remittances"`
@@ -171,6 +184,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	s.store.Read(func(register *exportsvc.Register) {
 		out.Business = register.Business
 		out.Settings = register.Settings
+		out.StaleFEMA = register.StaleFEMA()
 		out.LUTs = append(out.LUTs, register.LUTs...)
 		for _, inv := range register.Invoices {
 			out.Invoices = append(out.Invoices, viewInvoice(inv))
@@ -210,6 +224,7 @@ type boardResponse struct {
 	Totals    []exportsvc.CurrencyTotals  `json:"totals"`
 	Unmapped  []exportsvc.UnmappedReceipt `json:"unmapped"`
 	LUTStatus exportsvc.LUTStatus         `json:"lutStatus"`
+	EDF       []exportsvc.EDFMonth        `json:"edf"`
 }
 
 func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
@@ -224,6 +239,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 		out.Totals = register.Totals(asOf)
 		out.Unmapped = register.Unmapped(asOf)
 		out.LUTStatus = register.LUTStatusOn(asOf)
+		out.EDF = register.EDFMonths(asOf)
 	})
 	out.Counts = exportsvc.Count(out.Rows)
 	writeJSON(w, http.StatusOK, out)
@@ -291,7 +307,8 @@ func (s *Server) handleLUT(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleAssess runs the section 2(6) test on answers given in the query, for
-// the owner checking a supply before they raise the invoice for it.
+// the owner checking a supply before they raise the invoice for it. The rules
+// that apply are the ones on the date given, or today's.
 func (s *Server) handleAssess(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	read := func(name string) (exportsvc.Answer, error) { return exportsvc.ParseAnswer(query.Get(name)) }
@@ -310,7 +327,15 @@ func (s *Server) handleAssess(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, exportsvc.Assess(c))
+	on, err := exportsvc.ParseDate(query.Get("date"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if on.Zero() {
+		on = exportsvc.Today()
+	}
+	writeJSON(w, http.StatusOK, exportsvc.Assess(c, on))
 }
 
 func (s *Server) handleSuggest(w http.ResponseWriter, r *http.Request) {
@@ -442,6 +467,7 @@ type invoiceRequest struct {
 	Rule96AMonths int                  `json:"rule96AMonths"`
 	FEMAMonths    int                  `json:"femaMonths"`
 	ExtendedTo    string               `json:"extendedTo"`
+	FEMAExtended  string               `json:"femaExtendedTo"`
 	Notes         string               `json:"notes"`
 }
 
@@ -462,6 +488,9 @@ func (in invoiceRequest) invoice() (exportsvc.Invoice, error) {
 		return out, err
 	}
 	if out.ExtendedTo, err = exportsvc.ParseDate(in.ExtendedTo); err != nil {
+		return out, err
+	}
+	if out.FEMAExtendedTo, err = exportsvc.ParseDate(in.FEMAExtended); err != nil {
 		return out, err
 	}
 	if out.ForeignMinor, err = exportsvc.ParseMinor(in.Value); err != nil {
@@ -836,6 +865,44 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.handleState(w, r)
+}
+
+// handleFEMAByDate drops the single FEMA period saved in the settings, so the
+// dated periods apply. It touches nothing else.
+func (s *Server) handleFEMAByDate(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.Write(func(register *exportsvc.Register) error {
+		register.Settings.FEMAMonths = exportsvc.DefaultFEMAMonths
+		return nil
+	}); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.handleState(w, r)
+}
+
+type edfRequest struct {
+	Period string `json:"period"`
+	Done   bool   `json:"done"`
+}
+
+func (s *Server) handlePutEDF(w http.ResponseWriter, r *http.Request) {
+	var in edfRequest
+	if err := decodeBody(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	period, err := exportsvc.ParseReturnPeriod(in.Period)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := s.store.Write(func(register *exportsvc.Register) error {
+		return register.MarkEDF(period, in.Done, exportsvc.Today())
+	}); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"period": period.String()})
 }
 
 type importResponse struct {

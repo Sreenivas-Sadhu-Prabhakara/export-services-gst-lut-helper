@@ -20,7 +20,7 @@ func worksheetRegister(t *testing.T) *Register {
 		t.Fatalf("PutInvoice: %v", err)
 	}
 	broken := allMet()
-	broken.Intermediary = AnswerYes
+	broken.PerformanceInIndia = AnswerYes
 	if _, err := r.PutInvoice(Invoice{
 		Number: "INV-2026-003", Date: MustParseDate("2026-04-25"), Client: "Umbrella SA",
 		Currency: "USD", ForeignMinor: 100000, INRPaise: 8300000,
@@ -185,5 +185,24 @@ func TestPeriodsAndFinancialYearsAreNewestFirst(t *testing.T) {
 	years := r.FinancialYears()
 	if len(years) != 2 || years[0] != 2027 {
 		t.Errorf("years = %v", years)
+	}
+}
+
+func TestAnIntermediaryIsInTable6AFrom30March2026(t *testing.T) {
+	r := New()
+	c := allMet()
+	c.Intermediary = AnswerYes
+	for number, day := range map[string]Date{"OLD": lastOldRuleDay, "NEW": firstNewRuleDay} {
+		if _, err := r.PutInvoice(Invoice{Number: number, Date: day, Client: "Umbrella SA", Currency: "USD",
+			ForeignMinor: 100000, INRPaise: 8300000, Route: RouteLUT, Conditions: c}); err != nil {
+			t.Fatalf("PutInvoice: %v", err)
+		}
+	}
+	sheet := r.Worksheet(ReturnPeriod{Year: 2026, Month: time.March}, currentDay)
+	if len(sheet.Rows) != 1 || sheet.Rows[0].Invoice != "NEW" || len(sheet.Excluded) != 1 || sheet.Excluded[0].Invoice != "OLD" {
+		t.Fatalf("rows %+v, excluded %+v", sheet.Rows, sheet.Excluded)
+	}
+	if !strings.Contains(strings.Join(sheet.Rows[0].Warnings, " "), "old rule still holds") {
+		t.Errorf("warnings = %v", sheet.Rows[0].Warnings)
 	}
 }

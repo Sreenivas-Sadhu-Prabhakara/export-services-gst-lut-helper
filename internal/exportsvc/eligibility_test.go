@@ -18,8 +18,16 @@ func allMet() Conditions {
 	}
 }
 
+// A day under the rules as they stand, and the last day of the old
+// intermediary rule.
+var (
+	currentDay      = NewDate(2026, 12, 22)
+	lastOldRuleDay  = NewDate(2026, 3, 29)
+	firstNewRuleDay = NewDate(2026, 3, 30)
+)
+
 func TestAssessPassesWhenEveryConditionIsMet(t *testing.T) {
-	got := Assess(allMet())
+	got := Assess(allMet(), currentDay)
 	if !got.Export() {
 		t.Fatalf("verdict = %q, want export: %s", got.Verdict, got.Headline)
 	}
@@ -36,10 +44,10 @@ func TestAssessPassesWhenEveryConditionIsMet(t *testing.T) {
 	}
 }
 
-func TestAnIntermediaryIsNotAnExporterHoweverForeignTheClient(t *testing.T) {
+func TestAnIntermediaryWasNotAnExporterUntil29March2026(t *testing.T) {
 	c := allMet()
 	c.Intermediary = AnswerYes
-	got := Assess(c)
+	got := Assess(c, lastOldRuleDay)
 	if got.Verdict != "not-export" {
 		t.Fatalf("verdict = %q, want not-export", got.Verdict)
 	}
@@ -58,10 +66,36 @@ func TestAnIntermediaryIsNotAnExporterHoweverForeignTheClient(t *testing.T) {
 	}
 }
 
+func TestAnIntermediaryCanBeAnExporterFrom30March2026(t *testing.T) {
+	c := allMet()
+	c.Intermediary = AnswerYes
+	got := Assess(c, firstNewRuleDay)
+	if !got.Export() {
+		t.Fatalf("verdict = %q: %s", got.Verdict, got.Headline)
+	}
+	if !strings.Contains(strings.Join(got.Notes, " "), "before 30 March 2026, the old rule still holds") {
+		t.Errorf("the notes must say what the date decides: %v", got.Notes)
+	}
+	// Left blank, the question no longer holds the verdict up.
+	c.Intermediary = AnswerUnknown
+	if got = Assess(c, firstNewRuleDay); !got.Export() {
+		t.Errorf("blank after the change: %q", got.Verdict)
+	}
+	if got = Assess(c, lastOldRuleDay); got.Verdict != "unanswered" {
+		t.Errorf("blank before the change: %q", got.Verdict)
+	}
+	// The other conditions still decide, and an old "no" is pointed at.
+	c.Intermediary, c.PlaceOfSupplyOutsideIndia = AnswerYes, AnswerNo
+	got = Assess(c, firstNewRuleDay)
+	if got.Verdict != "not-export" || !strings.Contains(strings.Join(got.Notes, " "), "look at the answer again") {
+		t.Errorf("verdict %q, notes %v", got.Verdict, got.Notes)
+	}
+}
+
 func TestAnUnansweredQuestionIsNotAPass(t *testing.T) {
 	c := allMet()
 	c.RecipientOutsideIndia = AnswerUnknown
-	got := Assess(c)
+	got := Assess(c, currentDay)
 	if got.Verdict != "unanswered" {
 		t.Fatalf("verdict = %q, want unanswered", got.Verdict)
 	}
@@ -74,8 +108,8 @@ func TestAnUnansweredQuestionIsNotAPass(t *testing.T) {
 }
 
 func TestAFailureBeatsAnUnansweredQuestion(t *testing.T) {
-	c := Conditions{Intermediary: AnswerYes}
-	got := Assess(c)
+	c := Conditions{PerformanceInIndia: AnswerYes}
+	got := Assess(c, currentDay)
 	if got.Verdict != "not-export" {
 		t.Fatalf("verdict = %q: a condition answered no settles it", got.Verdict)
 	}
@@ -86,7 +120,7 @@ func TestDefaultConditionsLeaveTheClientQuestionsOpen(t *testing.T) {
 	if d.RecipientOutsideIndia != AnswerUnknown || d.PlaceOfSupplyOutsideIndia != AnswerUnknown {
 		t.Error("the two questions that turn on the client must start unanswered")
 	}
-	if Assess(d).Verdict != "unanswered" {
+	if Assess(d, currentDay).Verdict != "unanswered" {
 		t.Error("a new invoice should not start out as a passed test")
 	}
 }

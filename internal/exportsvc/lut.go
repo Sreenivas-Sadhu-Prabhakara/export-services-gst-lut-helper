@@ -192,7 +192,7 @@ var checklistItems = []ChecklistItem{
 	},
 	{
 		Key:  "undertakings",
-		Text: "Read what you are undertaking: to export within the time allowed, to pay the integrated tax with interest if the payment for a service is not received in convertible foreign exchange within the period, and to abide by the law. It is an undertaking, not a formality.",
+		Text: "Read what you are undertaking: to export within the time allowed, to pay the integrated tax with interest if the payment for a service is not received in convertible foreign exchange, or in rupees where the Reserve Bank permits, within one year or the FEMA period with any extension, whichever is later, and to abide by the law. It is an undertaking, not a formality.",
 		Cite: "CGST Rules, 2017, rule 96A(1)",
 	},
 	{

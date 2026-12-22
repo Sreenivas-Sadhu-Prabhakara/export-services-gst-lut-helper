@@ -63,6 +63,7 @@
   <section class="card panel" id="panel-board">
     <h2>Where each invoice stands</h2>
     <div id="lut-banner"></div>
+    <div id="board-stale"></div>
     <div class="counts" id="board-counts"></div>
     <div tabindex="0" class="tablewrap">
       <table class="breakdown board" id="board-table">
@@ -78,6 +79,10 @@
     </div>
     <p class="empty" id="board-empty" hidden>Nothing on the register yet. Add an export invoice, and record the Letter of Undertaking it was raised under.</p>
     <div id="board-detail"></div>
+    <h3 class="sub">Export declaration to your bank (EDF)</h3>
+    <p class="hint">Since 1 October 2026 a service export needs an Export Declaration Form within 30 days of the end of the invoice month. One form can cover the whole month. It goes to your AD bank; software exporters can also use STPI, and an SEZ unit files with its Development Commissioner. FEMA 23(R)/2026-RB, regulation 3, as amended on 2 November 2026 — check current rules. This tool files nothing.</p>
+    <div id="edf-list"></div>
+    <p class="empty" id="edf-empty" hidden>No invoice from 1 October 2026 onwards on the register yet.</p>
     <h3 class="sub">Exposure by currency</h3>
     <p class="hint">Currencies are never added together. A dollar invoice and a euro invoice are two separate exposures and this tool holds no exchange rate.</p>
     <div tabindex="0" class="tablewrap">
@@ -148,18 +153,22 @@
         <div class="inp has-suf"><input type="text" id="inv-rate" autocomplete="off" inputmode="decimal"><span class="suf">%</span></div>
       </div>
       <div class="field">
-        <label for="inv-extended">Further period allowed to <span class="hint">if one was</span></label>
+        <label for="inv-extended">GST further period, to <span class="hint">if the Commissioner allowed one</span></label>
         <div class="inp"><input type="date" id="inv-extended"></div>
       </div>
     </div>
-    <div class="row2">
+    <div class="row3">
       <div class="field">
         <label for="inv-96a">Rule 96A period, months <span class="hint">blank uses the setting</span></label>
         <div class="inp"><input type="number" id="inv-96a" min="0" max="120" step="1"></div>
       </div>
       <div class="field">
-        <label for="inv-fema">FEMA period, months <span class="hint">blank uses the setting</span></label>
+        <label for="inv-fema">FEMA period, months <span class="hint">blank uses the setting; 12 if settled in rupees from October 2026</span></label>
         <div class="inp"><input type="number" id="inv-fema" min="0" max="120" step="1"></div>
+      </div>
+      <div class="field">
+        <label for="inv-femaext">FEMA extended by the bank, to <span class="hint">rule 96A follows it if later</span></label>
+        <div class="inp"><input type="date" id="inv-femaext"></div>
       </div>
     </div>
 
@@ -335,6 +344,10 @@
   <section class="card panel" id="panel-test" hidden>
     <h2>Is this supply an export of service?</h2>
     <p class="hint">Six questions, answered before you raise the invoice. Nothing here is saved: it is the same test the invoice form runs, with nothing attached to it.</p>
+    <div class="field">
+      <label for="test-date">Date of the supply <span class="hint">blank is today; the intermediary rule ended on 30 March 2026</span></label>
+      <div class="inp"><input type="date" id="test-date"></div>
+    </div>
     <div id="test-conditions"></div>
     <div id="test-verdict"></div>
   </section>
@@ -365,9 +378,10 @@
 
     <h2>Periods and rates — check current rules</h2>
     <p class="hint">Every figure below is a default, not a fact about today. A realisation period, an interest rate and a tax rate are all set by notification and all of them have been changed. The tool's arithmetic follows your figure once you have set one.</p>
+    <div id="settings-stale"></div>
     <div class="row3">
       <div class="field">
-        <label for="set-96a">Rule 96A period, months <span class="hint">one year in rule 96A(1)(b)</span></label>
+        <label for="set-96a">Rule 96A period, months <span class="hint">one year, or the FEMA date if later (since 10 July 2024)</span></label>
         <div class="inp"><input type="number" id="set-96a" min="1" max="120" step="1"></div>
       </div>
       <div class="field">
@@ -375,7 +389,7 @@
         <div class="inp"><input type="number" id="set-grace" min="0" max="365" step="1"></div>
       </div>
       <div class="field">
-        <label for="set-fema">FEMA period, months <span class="hint">ask your AD bank</span></label>
+        <label for="set-fema">One FEMA period for all, months <span class="hint">blank goes by invoice date</span></label>
         <div class="inp"><input type="number" id="set-fema" min="1" max="120" step="1"></div>
       </div>
     </div>

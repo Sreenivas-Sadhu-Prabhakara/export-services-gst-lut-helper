@@ -5,9 +5,21 @@ import (
 	"testing"
 )
 
+// nineMonths is the sample invoice with the period the bank confirmed, so the
+// two dates are apart: 10 January 2027 and 10 April 2027.
+func nineMonths(t *testing.T, r *Register) Invoice {
+	t.Helper()
+	inv, _ := r.FindInvoice("INV-2026-001")
+	inv.FEMAMonths = 9
+	if _, err := r.PutInvoice(inv); err != nil {
+		t.Fatalf("PutInvoice: %v", err)
+	}
+	return inv
+}
+
 func TestBothClocksRunFromTheInvoiceDate(t *testing.T) {
 	r := sample(t)
-	inv, _ := r.FindInvoice("INV-2026-001")
+	inv := nineMonths(t, r)
 	row := r.Realise(inv, MustParseDate("2026-05-01"))
 
 	if row.Rule96ADue.String() != "2027-04-10" {
@@ -25,8 +37,97 @@ func TestBothClocksRunFromTheInvoiceDate(t *testing.T) {
 	if row.DaysToEarliest != DaysBetween(MustParseDate("2026-05-01"), row.FEMADue) {
 		t.Errorf("days to earliest = %d", row.DaysToEarliest)
 	}
-	if !strings.Contains(row.FEMABasis, "check current rules") {
+	inv.FEMAMonths = 0
+	if row = r.Realise(inv, MustParseDate("2026-05-01")); !strings.Contains(row.FEMABasis, "check current rules") {
 		t.Errorf("the FEMA basis has to say the period is a default: %q", row.FEMABasis)
+	}
+}
+
+func TestTheFEMAPeriodFollowsTheInvoiceDateAndTheRupee(t *testing.T) {
+	r := New()
+	cases := []struct{ date, currency, due, shorter string }{
+		{"2025-11-13", "USD", "2026-08-13", ""},
+		{"2025-11-14", "USD", "2027-02-14", "2026-08-14"},
+		{"2026-04-10", "USD", "2027-07-10", "2027-01-10"},
+		{"2026-06-04", "USD", "2027-09-04", "2027-03-04"},
+		{"2026-06-05", "USD", "2027-03-05", ""},
+		{"2026-09-30", "INR", "2027-06-30", ""},
+		{"2026-10-01", "USD", "2027-07-01", ""},
+		{"2026-10-01", "INR", "2027-10-01", ""},
+	}
+	for _, c := range cases {
+		inv := Invoice{Date: MustParseDate(c.date), Currency: c.currency, ForeignMinor: 100}
+		row := r.Realise(inv, inv.Date)
+		if row.FEMADue.String() != c.due || row.FEMAShorter.String() != c.shorter {
+			t.Errorf("%s in %s: FEMA %s, shorter %q; want %s, %q", c.date, c.currency, row.FEMADue, row.FEMAShorter, c.due, c.shorter)
+		}
+	}
+}
+
+func TestRule96AFollowsALaterFEMADateFrom10July2024(t *testing.T) {
+	r := New()
+	for _, c := range []struct{ date, ext, want string }{
+		{"2024-07-09", "2025-12-31", "2025-07-09"}, // old rule: one year, whatever the bank allowed
+		{"2024-07-10", "2025-12-31", "2025-12-31"}, // new rule: the later of the two
+		{"2024-07-10", "2025-05-31", "2025-07-10"}, // the bank's date is the earlier: one year stands
+		{"2026-10-01", "", "2027-10-01"},
+	} {
+		inv := Invoice{Date: MustParseDate(c.date), Currency: "USD", ForeignMinor: 100}
+		if c.ext != "" {
+			inv.FEMAExtendedTo = MustParseDate(c.ext)
+		}
+		row := r.Realise(inv, inv.Date)
+		if row.Rule96ADue.String() != c.want {
+			t.Errorf("%s with the bank's date %q: rule 96A %s, want %s", c.date, c.ext, row.Rule96ADue, c.want)
+		}
+	}
+	// The bank's extension takes the demand away until it runs out.
+	r = sample(t)
+	inv := nineMonths(t, r)
+	inv.FEMAExtendedTo = MustParseDate("2027-06-30")
+	if row := r.Realise(inv, MustParseDate("2027-06-30")); row.Exposure != nil || row.Stage == StageRule96AOverdue {
+		t.Errorf("in time under the extension, got %q", row.Stage)
+	}
+	row := r.Realise(inv, MustParseDate("2027-07-01"))
+	if row.Stage != StageRule96AOverdue || row.Rule96APayBy.String() != "2027-07-15" {
+		t.Errorf("the day after: %q, pay by %s", row.Stage, row.Rule96APayBy)
+	}
+}
+
+func TestAnUnconfirmedPeriodIsNeverCalledFine(t *testing.T) {
+	r := sample(t)
+	inv, _ := r.FindInvoice("INV-2026-001")
+	row := r.Realise(inv, MustParseDate("2026-05-01"))
+	flags := strings.Join(row.Flags, " ")
+	if !strings.Contains(flags, "2027-01-10") || !strings.Contains(flags, "2027-04-10") || !strings.Contains(row.NextAction, "Ask your bank") {
+		t.Errorf("both shorter dates and the question belong on the row: %q / %q", flags, row.NextAction)
+	}
+	for _, day := range []string{"2026-12-01", "2027-02-01"} {
+		if got := r.Realise(inv, MustParseDate(day)).Stage; got != StageWatch {
+			t.Errorf("on %s the stage is %q, want watch", day, got)
+		}
+	}
+}
+
+func TestASavedNineMonthsStaysUntilTheOwnerChangesIt(t *testing.T) {
+	r := sample(t)
+	if r.StaleFEMA() != nil {
+		t.Error("a new register has nothing out of date")
+	}
+	r.Settings.FEMAMonths = OldDefaultFEMAMonths // as saved by the earlier version
+	r.Normalise()
+	inv, _ := r.FindInvoice("INV-2026-001")
+	row := r.Realise(inv, MustParseDate("2026-05-01"))
+	if row.FEMADue.String() != "2027-01-10" || row.Rule96ADue.String() != "2027-04-10" {
+		t.Errorf("a saved period must not move by itself: %s, %s", row.FEMADue, row.Rule96ADue)
+	}
+	stale := r.StaleFEMA()
+	if stale == nil || len(stale.Changes) != 1 || !strings.Contains(stale.Changes[0], "2027-01-10 becomes 2027-07-10") {
+		t.Fatalf("the notice has to name the invoice and both dates: %+v", stale)
+	}
+	r.Settings.FEMAMonths = 15
+	if r.StaleFEMA() != nil {
+		t.Error("a period the owner chose is theirs")
 	}
 }
 
@@ -61,7 +162,7 @@ func TestAPerInvoicePeriodAndAnExtensionOverrideTheSettings(t *testing.T) {
 
 func TestStagesMoveWithTheDate(t *testing.T) {
 	r := sample(t)
-	inv, _ := r.FindInvoice("INV-2026-001")
+	inv := nineMonths(t, r)
 	cases := []struct {
 		asOf string
 		want Stage
@@ -69,7 +170,7 @@ func TestStagesMoveWithTheDate(t *testing.T) {
 		{"2026-05-01", StageOpen},           // 254 days to the FEMA date
 		{"2026-12-01", StageWatch},          // 40 days: inside 90
 		{"2027-01-05", StageDueSoon},        // 5 days: inside 30
-		{"2027-02-01", StageFEMAOverdue},    // past the FEMA date, inside the year
+		{"2027-02-01", StageFEMAOverdue},    // past the FEMA date, inside the rule 96A period
 		{"2027-05-01", StageRule96AOverdue}, // past the rule 96A date
 	}
 	for _, c := range cases {
@@ -112,7 +213,7 @@ func TestStagesMoveWithTheDate(t *testing.T) {
 func TestAFailedConditionOutranksEveryDate(t *testing.T) {
 	r := sample(t)
 	inv, _ := r.FindInvoice("INV-2026-001")
-	inv.Conditions.Intermediary = AnswerYes
+	inv.Conditions.PerformanceInIndia = AnswerYes
 	if _, err := r.PutInvoice(inv); err != nil {
 		t.Fatalf("PutInvoice: %v", err)
 	}
@@ -122,6 +223,21 @@ func TestAFailedConditionOutranksEveryDate(t *testing.T) {
 	}
 	if !strings.Contains(row.NextAction, "taxable supply") {
 		t.Errorf("the next action should say what it actually is: %q", row.NextAction)
+	}
+}
+
+func TestAnIntermediaryInvoiceIsJudgedByItsDate(t *testing.T) {
+	r := sample(t)
+	inv, _ := r.FindInvoice("INV-2026-001")
+	inv.Conditions.Intermediary = AnswerYes
+	inv.Date = lastOldRuleDay
+	if row := r.Realise(inv, currentDay); row.Stage != StageNotExport {
+		t.Errorf("29 March 2026: %q", row.Stage)
+	}
+	inv.Date = firstNewRuleDay
+	row := r.Realise(inv, currentDay)
+	if row.Stage == StageNotExport || !strings.Contains(strings.Join(row.Flags, " "), "no longer stops") {
+		t.Errorf("30 March 2026: %q, flags %v", row.Stage, row.Flags)
 	}
 }
 
@@ -139,7 +255,7 @@ func TestRealisedPercentRoundsDown(t *testing.T) {
 
 func TestExposureIsTaxOnTheUnrealisedPartWithInterest(t *testing.T) {
 	r := sample(t)
-	inv, _ := r.FindInvoice("INV-2026-001")
+	inv := nineMonths(t, r)
 	row := r.Realise(inv, MustParseDate("2027-05-01"))
 	if row.Exposure == nil {
 		t.Fatal("an unrealised invoice past the rule 96A date should carry an exposure")
@@ -183,6 +299,7 @@ func TestExposureIsTaxOnTheUnrealisedPartWithInterest(t *testing.T) {
 func TestExposureSaysSoWhenNoRateIsRecorded(t *testing.T) {
 	r := sample(t)
 	inv, _ := r.FindInvoice("INV-2026-001")
+	inv.FEMAMonths = 9
 	inv.IGSTRate = 0
 	if _, err := r.PutInvoice(inv); err != nil {
 		t.Fatalf("PutInvoice: %v", err)
@@ -247,7 +364,7 @@ func TestBoardIsWorstFirstAndCounted(t *testing.T) {
 	if _, err := r.PutInvoice(Invoice{
 		Number: "INV-2026-050", Date: MustParseDate("2026-09-01"), Client: "Globex Pte Ltd",
 		Currency: "USD", ForeignMinor: 100000, INRPaise: 8300000, Route: RouteLUT,
-		Conditions: func() Conditions { c := allMet(); c.Intermediary = AnswerYes; return c }(),
+		Conditions: func() Conditions { c := allMet(); c.PerformanceInIndia = AnswerYes; return c }(),
 	}); err != nil {
 		t.Fatalf("PutInvoice: %v", err)
 	}

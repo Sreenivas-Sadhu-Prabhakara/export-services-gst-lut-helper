@@ -207,6 +207,9 @@ func (r *Register) worksheetRow(inv Invoice, asOf Date) WorksheetRow {
 	if inv.INRPaise == 0 {
 		row.Warnings = append(row.Warnings, "No rupee value recorded.")
 	}
+	if row.Include && inv.Conditions.Intermediary == AnswerYes {
+		row.Warnings = append(row.Warnings, intermediaryNow)
+	}
 	if realisation.Eligibility.Verdict == "unanswered" {
 		row.Warnings = append(row.Warnings, "The section 2(6) questions have not all been answered for this invoice.")
 	}

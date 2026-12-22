@@ -164,6 +164,8 @@
   function renderBoard() {
     if (!board) return;
     renderLUTBanner();
+    renderStaleFEMA($("board-stale"));
+    renderEDF();
 
     var counts = board.counts;
     var strip = $("board-counts");
@@ -194,7 +196,8 @@
       td(tr, row.expected.text, "num");
       td(tr, row.realised.text, "num").appendChild(el("span", "sub2", row.realisedPercent + "%"));
       td(tr, row.rule96ADue, "mono");
-      td(tr, row.femaDue, "mono");
+      var fema = td(tr, row.femaDue, "mono");
+      if (row.femaShorter) fema.appendChild(el("span", "sub2", "not confirmed"));
       td(tr, row.daysToEarliest, "num");
       td(tr, coverWord(row.cover.status), "mono");
       td(tr, row.eligibility.verdict, "mono");
@@ -220,6 +223,59 @@
 
     $("dl-board").href = "/api/board.csv" + query();
     if (detail) openDetail(detail);
+  }
+
+  // A FEMA period this tool used to ship may still be saved. Say so, name the
+  // invoices it moves, and change it only when the button is pressed.
+  function renderStaleFEMA(host) {
+    clear(host);
+    var stale = state.staleFema;
+    if (!stale) return;
+    var panel = el("div", "verdict warn");
+    panel.appendChild(el("div", "k", "Saved setting out of date"));
+    panel.appendChild(el("div", "v", "FEMA period, 9 months"));
+    panel.appendChild(el("div", "sub", stale.text));
+    if (stale.changes.length) {
+      var list = el("ul");
+      stale.changes.forEach(function (line) { list.appendChild(el("li", null, line)); });
+      panel.appendChild(list);
+    }
+    var row = el("div", "btnrow");
+    var take = el("button", "btn primary", "Go by invoice date instead");
+    take.type = "button";
+    take.addEventListener("click", function () {
+      send("POST", "/api/settings/fema-by-date").then(reload).then(function () {
+        flash("The FEMA period now goes by invoice date.", "ok");
+      }).catch(fail);
+    });
+    row.appendChild(take);
+    panel.appendChild(row);
+    host.appendChild(panel);
+  }
+
+  function renderEDF() {
+    var host = $("edf-list");
+    clear(host);
+    board.edf.forEach(function (month) {
+      var box = el("div", "receipt " + (month.state === "done" ? "used" : "free"));
+      var head = el("div", "head");
+      head.appendChild(el("span", "ref", month.periodLabel));
+      head.appendChild(el("span", "amt", month.stateLabel));
+      head.appendChild(el("span", "who2", month.invoices + " invoice(s)"));
+      box.appendChild(head);
+      box.appendChild(el("p", "hint", month.text));
+      var acts = el("div", "acts2");
+      var button = el("button", null, month.state === "done" ? "Take the mark away" : "Mark as dealt with");
+      button.type = "button";
+      button.setAttribute("aria-label", button.textContent + ", " + month.periodLabel);
+      button.addEventListener("click", function () {
+        send("PUT", "/api/edf", { period: month.period, done: month.state !== "done" }).then(loadBoard).catch(fail);
+      });
+      acts.appendChild(button);
+      box.appendChild(acts);
+      host.appendChild(box);
+    });
+    $("edf-empty").hidden = board.edf.length > 0;
   }
 
   function coverWord(status) {
@@ -330,10 +386,12 @@
   // export all come from the server, so there is one copy of them and it is
   // the one the arithmetic uses.
 
-  function renderConditions(host, answers, onChange) {
+  // The date matters too: the intermediary rule ended on 30 March 2026. A blank
+  // date is today, taken by the server at that moment.
+  function renderConditions(host, answers, onChange, date) {
     var params = Object.keys(answers).map(function (k) {
       return encodeURIComponent(k) + "=" + encodeURIComponent(answers[k] || "");
-    }).join("&");
+    }).join("&") + "&date=" + encodeURIComponent(date || "");
     return get("/api/assess?" + params).then(function (result) {
       clear(host);
       var wrap = el("div", "conds");
@@ -362,7 +420,7 @@
       });
       answersRow.appendChild(button);
     });
-    answersRow.appendChild(el("span", "wanted", row.wanted === "no" ? "an export needs: no" : "an export needs: yes"));
+    answersRow.appendChild(el("span", "wanted", row.wanted ? "an export needs: " + row.wanted : "either answer will do"));
     box.appendChild(answersRow);
     return box;
   }
@@ -394,7 +452,7 @@
       td(tr, inv.currency + " " + inv.valueText, "num");
       td(tr, inv.inrValueText, "num");
       td(tr, inv.route === "igst" ? "on payment" : "under LUT", "mono");
-      td(tr, verdictOf(inv.conditions), "mono");
+      td(tr, inv.verdict, "mono");
 
       var acts = td(tr, "", "acts");
       var edit = el("button", null, "Edit");
@@ -427,23 +485,6 @@
     });
   }
 
-  // verdictOf answers the table's one-word column without another round trip:
-  // the full reasoning comes from the server, but "did anybody answer this"
-  // is readable from the answers themselves.
-  function verdictOf(conditions) {
-    var wantNo = { intermediary: true, performanceInIndia: true };
-    var unanswered = 0;
-    var failed = 0;
-    Object.keys(conditions).forEach(function (key) {
-      var answer = conditions[key];
-      if (!answer) { unanswered++; return; }
-      if (wantNo[key] ? answer === "yes" : answer === "no") failed++;
-    });
-    if (failed) return "fails";
-    if (unanswered) return unanswered + " unanswered";
-    return "met";
-  }
-
   function fillInvoiceForm(inv) {
     editing = inv.number;
     $("inv-number").value = inv.number;
@@ -457,6 +498,7 @@
     $("inv-route").value = inv.route;
     $("inv-rate").value = inv.rateText === "0%" ? "" : inv.rateText.replace("%", "");
     $("inv-extended").value = inv.extendedTo;
+    $("inv-femaext").value = inv.femaExtendedTo;
     $("inv-96a").value = inv.rule96AMonths ? String(inv.rule96AMonths) : "";
     $("inv-fema").value = inv.femaMonths ? String(inv.femaMonths) : "";
     $("inv-notes").value = inv.notes;
@@ -469,7 +511,7 @@
   function clearInvoiceForm() {
     editing = "";
     ["inv-number", "inv-date", "inv-client", "inv-country", "inv-description",
-      "inv-value", "inv-inr", "inv-extended", "inv-96a", "inv-fema", "inv-notes"].forEach(function (id) {
+      "inv-value", "inv-inr", "inv-extended", "inv-femaext", "inv-96a", "inv-fema", "inv-notes"].forEach(function (id) {
         $(id).value = "";
       });
     $("inv-currency").value = state.settings.defaultCurrency;
@@ -499,7 +541,7 @@
   }
 
   function refreshInvoiceConditions() {
-    renderConditions($("inv-conditions"), invoiceConditions, refreshInvoiceConditions).catch(fail);
+    renderConditions($("inv-conditions"), invoiceConditions, refreshInvoiceConditions, $("inv-date").value).catch(fail);
   }
 
   function saveInvoice() {
@@ -518,6 +560,7 @@
       rule96AMonths: Number($("inv-96a").value || 0),
       femaMonths: Number($("inv-fema").value || 0),
       extendedTo: $("inv-extended").value,
+      femaExtendedTo: $("inv-femaext").value,
       notes: $("inv-notes").value
     };
     send("PUT", "/api/invoice", body).then(function (saved) {
@@ -880,6 +923,7 @@
 
   function worksheetTable(rows, excluded) {
     var wrap = el("div", "tablewrap");
+    wrap.tabIndex = 0;
     var table = el("table", "breakdown board");
     var head = el("thead");
     var headRow = el("tr");
@@ -929,6 +973,7 @@
     host.appendChild(totals);
 
     var wrap = el("div", "tablewrap");
+    wrap.tabIndex = 0;
     var table = el("table", "breakdown");
     var head = el("thead");
     var headRow = el("tr");
@@ -958,7 +1003,7 @@
   // ---------- the standalone test ----------
 
   function refreshTest() {
-    renderConditions($("test-conditions"), testConditions, refreshTest).then(function (result) {
+    renderConditions($("test-conditions"), testConditions, refreshTest, $("test-date").value).then(function (result) {
       verdictPanel($("test-verdict"), result);
     }).catch(fail);
   }
@@ -974,9 +1019,10 @@
 
   function renderSettings() {
     var s = state.settings;
+    renderStaleFEMA($("settings-stale"));
     $("set-96a").value = String(s.rule96AMonths);
     $("set-grace").value = String(s.rule96AGraceDays);
-    $("set-fema").value = String(s.femaMonths);
+    $("set-fema").value = s.femaMonths ? String(s.femaMonths) : "";
     $("set-interest").value = rateText(s.interestRate);
     $("set-days").value = String(s.daysInYear);
     $("set-rate").value = rateText(s.defaultIgstRate);
@@ -1022,7 +1068,7 @@
     var d = state.defaults;
     $("set-96a").value = String(d.rule96AMonths);
     $("set-grace").value = String(d.rule96AGraceDays);
-    $("set-fema").value = String(d.femaMonths);
+    $("set-fema").value = d.femaMonths ? String(d.femaMonths) : "";
     $("set-interest").value = rateText(d.interestRate);
     $("set-days").value = String(d.daysInYear);
     $("set-rate").value = rateText(d.defaultIgstRate);
@@ -1084,6 +1130,8 @@
 
     $("inv-save").addEventListener("click", saveInvoice);
     $("inv-clear").addEventListener("click", clearInvoiceForm);
+    $("inv-date").addEventListener("change", refreshInvoiceConditions);
+    $("test-date").addEventListener("change", refreshTest);
     $("rem-save").addEventListener("click", saveReceipt);
     $("rem-clear").addEventListener("click", clearReceiptForm);
     $("map-save").addEventListener("click", mapByHand);

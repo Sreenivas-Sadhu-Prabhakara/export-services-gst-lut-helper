@@ -22,6 +22,7 @@ var invoiceColumns = []string{
 	"inr_value", "route", "igst_rate", "supplier_in_india", "recipient_outside_india",
 	"place_of_supply_outside_india", "not_distinct_person", "intermediary",
 	"performed_in_india", "rule96a_months", "fema_months", "extended_to", "notes",
+	"fema_extended_to",
 }
 
 // WriteInvoicesCSV writes the invoice register, in the shape ReadInvoicesCSV
@@ -53,6 +54,7 @@ func WriteInvoicesCSV(w io.Writer, r *Register) error {
 			intOrBlank(inv.FEMAMonths),
 			inv.ExtendedTo.String(),
 			inv.Notes,
+			inv.FEMAExtendedTo.String(),
 		}
 		if err := out.Write(row); err != nil {
 			return err
@@ -90,6 +92,10 @@ func ReadInvoicesCSV(src io.Reader) ([]Invoice, []string, error) {
 		}
 		inv.Date = date
 		if inv.ExtendedTo, err = ParseDate(get("extended_to")); err != nil {
+			fail(err)
+			continue
+		}
+		if inv.FEMAExtendedTo, err = ParseDate(get("fema_extended_to")); err != nil {
 			fail(err)
 			continue
 		}

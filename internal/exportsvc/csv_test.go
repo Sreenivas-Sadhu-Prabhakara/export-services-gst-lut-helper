@@ -8,6 +8,7 @@ import (
 
 func TestInvoicesRoundTripThroughCSV(t *testing.T) {
 	r := worksheetRegister(t)
+	r.Invoices[0].FEMAExtendedTo = MustParseDate("2027-12-31")
 	var out strings.Builder
 	if err := WriteInvoicesCSV(&out, r); err != nil {
 		t.Fatalf("WriteInvoicesCSV: %v", err)
@@ -34,7 +35,8 @@ func TestInvoicesRoundTripThroughCSV(t *testing.T) {
 		got := fresh.Invoices[i]
 		if got.Number != want.Number || got.Date != want.Date || got.Currency != want.Currency ||
 			got.ForeignMinor != want.ForeignMinor || got.INRPaise != want.INRPaise ||
-			got.Route != want.Route || got.IGSTRate != want.IGSTRate || got.Conditions != want.Conditions {
+			got.Route != want.Route || got.IGSTRate != want.IGSTRate || got.Conditions != want.Conditions ||
+			got.FEMAExtendedTo != want.FEMAExtendedTo {
 			t.Errorf("invoice %s did not survive the round trip:\n got %+v\nwant %+v", want.Number, got, want)
 		}
 	}
@@ -150,7 +152,7 @@ func TestBoardCSVCarriesBothDeadlines(t *testing.T) {
 		t.Fatalf("WriteBoardCSV: %v", err)
 	}
 	text := out.String()
-	for _, want := range []string{"rule96a_due", "fema_due", "2027-04-10", "2027-01-10", "INV-2026-001", "5,000.00"} {
+	for _, want := range []string{"rule96a_due", "fema_due", "2027-07-10", "INV-2026-001", "5,000.00"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the board CSV is missing %q:\n%s", want, text)
 		}

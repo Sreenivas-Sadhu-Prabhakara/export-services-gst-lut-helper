@@ -28,6 +28,9 @@ type Register struct {
 	// per item so that adding an item to the list does not change the file
 	// format.
 	ChecklistTicks map[string]bool `json:"checklistTicks"`
+	// EDFDone is the months whose export declaration the owner has marked as
+	// dealt with, keyed by return period — "2026-10".
+	EDFDone map[string]EDFMark `json:"edfDone,omitempty"`
 }
 
 // New starts an empty register with the shipped defaults.
@@ -65,7 +68,8 @@ type Settings struct {
 	// Rule96AGraceDays is the fifteen days after that period inside which the
 	// tax and interest fall due.
 	Rule96AGraceDays int `json:"rule96AGraceDays"`
-	// FEMAMonths is the realisation period your AD bank works to.
+	// FEMAMonths is one realisation period for every invoice. Nought, the
+	// default, picks the period by invoice date from the table in params.go.
 	FEMAMonths int `json:"femaMonths"`
 	// InterestRate is the section 50(1) rate used to price a rule 96A
 	// liability, per year.
@@ -110,13 +114,11 @@ func DefaultSettings() Settings {
 
 // Validate keeps every figure inside its cap and in the right order.
 func (s Settings) Validate() error {
-	for name, months := range map[string]int{
-		"rule 96A realisation period": s.Rule96AMonths,
-		"FEMA realisation period":     s.FEMAMonths,
-	} {
-		if months < 1 || months > MaxMonths {
-			return fmt.Errorf("the %s is %d months; it has to be between 1 and %d", name, months, MaxMonths)
-		}
+	if s.Rule96AMonths < 1 || s.Rule96AMonths > MaxMonths {
+		return fmt.Errorf("the rule 96A realisation period is %d months; it has to be between 1 and %d", s.Rule96AMonths, MaxMonths)
+	}
+	if s.FEMAMonths < 0 || s.FEMAMonths > MaxMonths {
+		return fmt.Errorf("the FEMA realisation period is %d months; leave it blank to go by the invoice date, or enter 1 to %d", s.FEMAMonths, MaxMonths)
 	}
 	if s.Rule96AGraceDays < 0 || s.Rule96AGraceDays > 365 {
 		return fmt.Errorf("the days allowed after the rule 96A period is %d; it has to be between 0 and 365", s.Rule96AGraceDays)
@@ -148,6 +150,43 @@ func (s Settings) Validate() error {
 		}
 	}
 	return s.DefaultConditions.Validate()
+}
+
+// StaleFEMA describes a FEMA period saved in the settings that this tool's old
+// default put there. Nothing changes until the owner takes the dated periods.
+type StaleFEMA struct {
+	Text string `json:"text"`
+	// Changes names each unpaid invoice whose dates would move.
+	Changes []string `json:"changes"`
+}
+
+// StaleFEMA is nil unless the settings still hold the old single default.
+func (r *Register) StaleFEMA() *StaleFEMA {
+	if r.Settings.FEMAMonths != OldDefaultFEMAMonths {
+		return nil
+	}
+	out := &StaleFEMA{
+		Text:    "Your saved FEMA period is 9 months for every invoice. This tool used to ship that figure, and it has been out of date since 14 November 2025: fifteen months were allowed for a time, and from 1 October 2026 it is 9 months, or 12 for an export invoiced or settled in rupees. Your figure still applies until you change it. If your bank confirmed 9 months for a particular invoice, enter it on that invoice first.",
+		Changes: []string{},
+	}
+	dated := r.Settings
+	dated.FEMAMonths = DefaultFEMAMonths
+	for _, inv := range r.Invoices {
+		if r.AllocatedToInvoice(inv.Number) >= inv.ForeignMinor {
+			continue
+		}
+		now, _, _ := femaDue(inv, r.Settings)
+		then, _, shorter := femaDue(inv, dated)
+		if now.Equal(then) {
+			continue
+		}
+		line := fmt.Sprintf("%s: FEMA date %s becomes %s", inv.Number, now, then)
+		if !shorter.Zero() {
+			line += ", to be confirmed with your bank"
+		}
+		out.Changes = append(out.Changes, line)
+	}
+	return out
 }
 
 // LUT is one Letter of Undertaking, FORM GST RFD-11, furnished for one
@@ -234,8 +273,11 @@ type Invoice struct {
 	FEMAMonths    int `json:"femaMonths"`
 	// ExtendedTo is a date a further period runs to, replacing the computed
 	// rule 96A due date. Record what was actually allowed, in writing.
-	ExtendedTo Date   `json:"extendedTo"`
-	Notes      string `json:"notes"`
+	ExtendedTo Date `json:"extendedTo"`
+	// FEMAExtendedTo is the date the bank extended the FEMA period to. It
+	// replaces the FEMA date, and rule 96A follows it when it is the later.
+	FEMAExtendedTo Date   `json:"femaExtendedTo"`
+	Notes          string `json:"notes"`
 }
 
 // Remittance is one foreign inward remittance as the bank reported it.
@@ -320,7 +362,7 @@ func (r *Register) Normalise() {
 	if r.Settings.Rule96AMonths < 1 || r.Settings.Rule96AMonths > MaxMonths {
 		r.Settings.Rule96AMonths = defaults.Rule96AMonths
 	}
-	if r.Settings.FEMAMonths < 1 || r.Settings.FEMAMonths > MaxMonths {
+	if r.Settings.FEMAMonths < 0 || r.Settings.FEMAMonths > MaxMonths {
 		r.Settings.FEMAMonths = defaults.FEMAMonths
 	}
 	if r.Settings.Rule96AGraceDays < 0 || r.Settings.Rule96AGraceDays > 365 {
@@ -588,6 +630,9 @@ func (r *Register) PutInvoice(in Invoice) (Invoice, error) {
 	}
 	if !in.ExtendedTo.Zero() && in.ExtendedTo.Before(in.Date) {
 		return Invoice{}, fmt.Errorf("invoice %s: the extended date %s is before the invoice date %s", in.Number, in.ExtendedTo, in.Date)
+	}
+	if !in.FEMAExtendedTo.Zero() && in.FEMAExtendedTo.Before(in.Date) {
+		return Invoice{}, fmt.Errorf("invoice %s: the bank's extended date %s is before the invoice date %s", in.Number, in.FEMAExtendedTo, in.Date)
 	}
 	if in.Route == RouteIGST && in.IGSTRate == 0 {
 		return Invoice{}, fmt.Errorf("invoice %s was exported on payment of integrated tax, so it needs the rate the tax was paid at", in.Number)
