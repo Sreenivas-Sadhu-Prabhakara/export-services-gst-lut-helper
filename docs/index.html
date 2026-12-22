@@ -105,7 +105,7 @@
 
     <h2>A worked example</h2>
     <p>An agency in Bengaluru invoices a US client on <strong>10 April 2026</strong>, USD 5,000.00, rupee value ₹4,15,000.00, under the 2026-27 Letter of Undertaking furnished on 2 April. The client pays USD 3,000.00 on 20 May, and the correspondent bank takes USD 25.00 off on the way.</p>
-    <pre>Rule 96A due    2027-04-10   invoice date + 12 months
+    <pre tabindex="0">Rule 96A due    2027-04-10   invoice date + 12 months
 Pay by          2027-04-25   + 15 days, if it bites
 FEMA due        2027-01-10   invoice date + 9 months  (check current rules)
 Earliest        2027-01-10   — the one the board counts down to
@@ -117,7 +117,7 @@ Outstanding     USD 1,975.00</pre>
 
     <h2>Install &amp; run</h2>
     <p>One binary, nothing outside the Go standard library. With Go 1.25 or later:</p>
-    <pre># build it once, then run the binary anywhere
+    <pre tabindex="0"># build it once, then run the binary anywhere
 go build -o export-services-gst-lut-helper .
 ./export-services-gst-lut-helper
 
@@ -179,7 +179,7 @@ go test ./...</pre>
 
     <h2>What this tool deliberately does not do</h2>
     <p>Two sibling tools in Open MSME cover the ground next door, and duplicating them would be two places for the same rules to go out of date:</p>
-    <pre>LUT Autopilot (annual RFD-11 pack) — the submission pack itself: witnesses,
+    <pre tabindex="0">LUT Autopilot (annual RFD-11 pack) — the submission pack itself: witnesses,
 the undertakings in plain language, the portal steps, the GSTIN check character
   https://sreenivas-sadhu-prabhakara.github.io/lut-autopilot-annual-rfd-11-pack/
 

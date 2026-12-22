@@ -64,7 +64,7 @@
     <h2>Where each invoice stands</h2>
     <div id="lut-banner"></div>
     <div class="counts" id="board-counts"></div>
-    <div class="tablewrap">
+    <div tabindex="0" class="tablewrap">
       <table class="breakdown board" id="board-table">
         <thead>
           <tr>
@@ -80,7 +80,7 @@
     <div id="board-detail"></div>
     <h3 class="sub">Exposure by currency</h3>
     <p class="hint">Currencies are never added together. A dollar invoice and a euro invoice are two separate exposures and this tool holds no exchange rate.</p>
-    <div class="tablewrap">
+    <div tabindex="0" class="tablewrap">
       <table class="breakdown" id="totals-table">
         <thead><tr><th>Currency</th><th class="num">Invoices</th><th class="num">Invoiced</th><th class="num">Received</th><th class="num">Outstanding</th><th class="num">Overdue</th><th class="num">Unmapped receipts</th></tr></thead>
         <tbody></tbody>
@@ -177,7 +177,7 @@
     </div>
 
     <h3 class="sub">The invoice register</h3>
-    <div class="tablewrap">
+    <div tabindex="0" class="tablewrap">
       <table class="breakdown board" id="invoice-table">
         <thead><tr><th>Invoice</th><th>Date</th><th>Client</th><th class="num">Value</th><th class="num">Rupees</th><th>Route</th><th>s. 2(6)</th><th></th></tr></thead>
         <tbody></tbody>
@@ -296,7 +296,7 @@
     </div>
 
     <h3 class="sub">Year by year</h3>
-    <div class="tablewrap">
+    <div tabindex="0" class="tablewrap">
       <table class="breakdown board" id="lut-table">
         <thead><tr><th>Year</th><th>ARN</th><th>Furnished</th><th class="num">Invoices</th><th class="num">Not covered</th><th class="num">Rupee value</th><th>Checklist</th><th></th></tr></thead>
         <tbody></tbody>
@@ -450,7 +450,7 @@
 
     <h2>Where your data is</h2>
     <p class="hint">One JSON file, written with owner-only permissions and written atomically, so an interrupted write cannot corrupt what you already had. Back it up by copying that one file. It holds your invoices, receipts, mappings, undertakings and settings.</p>
-    <pre id="data-file-full"></pre>
+    <pre tabindex="0" id="data-file-full"></pre>
     <p class="note">Nothing leaves this machine. The interface is embedded in the binary, the tool binds to the loopback address, and it makes no outbound network call of any kind — no account, no telemetry, no update check, no third-party script or font, and no connection to the GST portal, to DGFT or to your bank. Nothing here is filed on your behalf.</p>
   </section>
 
