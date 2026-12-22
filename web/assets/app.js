@@ -36,6 +36,14 @@
     return cell;
   }
 
+  // On a phone each row is stacked, so every cell carries its column's name.
+  function labelCells(table) {
+    var names = Array.prototype.map.call(table.tHead.rows[0].cells, function (th) { return th.textContent; });
+    Array.prototype.forEach.call(table.tBodies[0].rows, function (tr) {
+      Array.prototype.forEach.call(tr.cells, function (cell, i) { cell.setAttribute("data-label", names[i]); });
+    });
+  }
+
   function flash(message, level) {
     var node = $("flash");
     node.textContent = message;
@@ -195,16 +203,20 @@
       td(tr, row.client);
       td(tr, row.expected.text, "num");
       td(tr, row.realised.text, "num").appendChild(el("span", "sub2", row.realisedPercent + "%"));
-      td(tr, row.rule96ADue, "mono");
+      var gst = td(tr, row.rule96ADue, "mono");
+      if (row.femaShorter && row.rule96ADue === row.femaDue) gst.appendChild(el("span", "sub2", "not confirmed"));
       var fema = td(tr, row.femaDue, "mono");
       if (row.femaShorter) fema.appendChild(el("span", "sub2", "not confirmed"));
       td(tr, row.daysToEarliest, "num");
       td(tr, coverWord(row.cover.status), "mono");
       td(tr, row.eligibility.verdict, "mono");
       if (row.stage === "rule96a-overdue" || row.stage === "not-export") tr.className += " gone";
-      tr.addEventListener("click", function () { openDetail(row.invoice); });
+      tr.addEventListener("click", function () {
+        openDetail(row.invoice).then(function () { $("board-detail").scrollIntoView(); });
+      });
       body.appendChild(tr);
     });
+    labelCells($("board-table"));
     $("board-empty").hidden = board.rows.length > 0;
 
     var totals = $("totals-table").tBodies[0];
@@ -221,6 +233,7 @@
       totals.appendChild(tr);
     });
 
+    labelCells($("totals-table"));
     $("dl-board").href = "/api/board.csv" + query();
     if (detail) openDetail(detail);
   }
@@ -233,7 +246,7 @@
     if (!stale) return;
     var panel = el("div", "verdict warn");
     panel.appendChild(el("div", "k", "Saved setting out of date"));
-    panel.appendChild(el("div", "v", "FEMA period, 9 months"));
+    panel.appendChild(el("div", "v", "FEMA period, " + state.settings.femaMonths + " months"));
     panel.appendChild(el("div", "sub", stale.text));
     if (stale.changes.length) {
       var list = el("ul");
@@ -263,7 +276,7 @@
       head.appendChild(el("span", "amt", month.stateLabel));
       head.appendChild(el("span", "who2", month.invoices + " invoice(s)"));
       box.appendChild(head);
-      box.appendChild(el("p", "hint", month.text));
+      box.appendChild(el("p", "maps", month.text));
       var acts = el("div", "acts2");
       var button = el("button", null, month.state === "done" ? "Take the mark away" : "Mark as dealt with");
       button.type = "button";
@@ -308,7 +321,7 @@
 
   function openDetail(number) {
     detail = number;
-    get("/api/invoice" + query("&number=" + encodeURIComponent(number))).then(renderDetail).catch(fail);
+    return get("/api/invoice" + query("&number=" + encodeURIComponent(number))).then(renderDetail).catch(fail);
   }
 
   function renderDetail(row) {
@@ -336,8 +349,8 @@
     });
     panel.appendChild(dl);
 
-    panel.appendChild(el("p", "act", row.rule96ABasis));
-    panel.appendChild(el("p", "act", row.femaBasis));
+    panel.appendChild(el("p", "act", "Rule 96A: " + row.rule96ABasis));
+    panel.appendChild(el("p", "act", "FEMA: " + row.femaBasis));
     panel.appendChild(el("p", "act", row.cover.note));
 
     if (row.receipts.length) {
@@ -465,6 +478,7 @@
       acts.appendChild(remove);
       body.appendChild(tr);
     });
+    labelCells($("invoice-table"));
     $("invoice-empty").hidden = state.invoices.length > 0;
 
     var clients = $("clients");
@@ -831,6 +845,7 @@
       body.appendChild(tr);
     });
 
+    labelCells($("lut-table"));
     renderChecklist();
 
     if (!$("lut-fy").value) $("lut-fy").value = lut.yearLabel;
@@ -948,6 +963,7 @@
       body.appendChild(tr);
     });
     table.appendChild(body);
+    labelCells(table);
     wrap.appendChild(table);
     if (!rows.length) wrap.appendChild(el("p", "empty", "Nothing in this period."));
     return wrap;
@@ -994,6 +1010,7 @@
       body.appendChild(tr);
     });
     table.appendChild(body);
+    labelCells(table);
     wrap.appendChild(table);
     host.appendChild(wrap);
     if (!year.periods.length) host.appendChild(el("p", "empty", "No invoices in that financial year."));

@@ -62,7 +62,7 @@ func (r *Register) edfMonth(p ReturnPeriod, invoices []Invoice, asOf Date) EDFMo
 	for _, number := range mark.Invoices {
 		covered[key(number)] = true
 	}
-	added, noValue := []string{}, 0
+	added, noValue, unvalued := []string{}, 0, map[string]bool{}
 	large := false
 	for _, inv := range invoices {
 		if !covered[key(inv.Number)] {
@@ -75,18 +75,33 @@ func (r *Register) edfMonth(p ReturnPeriod, invoices []Invoice, asOf Date) EDFMo
 			large = true
 		}
 		for _, a := range r.AllocationsForInvoice(inv.Number) {
-			if rem, ok := r.FindRemittance(a.Remittance); ok && rem.INRCreditedPaise > EDFReceiptINRPaise {
+			rem, ok := r.FindRemittance(a.Remittance)
+			if !ok {
+				continue
+			}
+			paise := rem.INRCreditedPaise
+			if paise == 0 && rem.Currency == "INR" {
+				paise = rem.GrossMinor
+			}
+			if paise > EDFReceiptINRPaise {
 				large = true
+			}
+			if paise == 0 {
+				unvalued[key(rem.Ref)] = true
 			}
 		}
 	}
+	noValue += len(unvalued)
 	if marked && len(added) == 0 {
 		m.State, m.StateLabel = "done", "Dealt with"
 		m.Text = fmt.Sprintf("You marked this month as dealt with on %s.", mark.On)
+		if large {
+			m.Text += " An invoice or receipt here is above ₹10,00,000. Where one receipt is above that, a company, LLP or partnership needs the form itself: the receipt details are not enough."
+		}
 		return m
 	}
 
-	file := fmt.Sprintf("file one Export Declaration Form for the month by %s, or, for services other than software, by the day the payment is received. The bank can allow more time.", m.Due)
+	file := fmt.Sprintf("file one Export Declaration Form for the month by %s, or, for a service that is not software (designs, drawings, databases, audio, video and other information sent electronically count as software), by the day the payment is received. The bank can allow more time.", m.Due)
 	if large {
 		m.State, m.StateLabel = "file", "EDF by "+m.Due.String()
 		m.Text = "An invoice or receipt here is above ₹10,00,000. Where one receipt is above that, a company, LLP or partnership has to " + file + " A resident individual, sole proprietors included, does not: giving the bank the receipt details counts as the declaration."
@@ -97,7 +112,7 @@ func (r *Register) edfMonth(p ReturnPeriod, invoices []Invoice, asOf Date) EDFMo
 		m.State, m.StateLabel = "receipt-details", "Give the bank the receipt details"
 		m.Text = "No invoice or receipt here is above ₹10,00,000. Giving the bank the receipt details counts as the declaration. If one receipt above ₹10,00,000 will cover several invoices, a company, LLP or partnership has to " + file
 		if noValue > 0 {
-			m.Text = fmt.Sprintf("%d invoice(s) have no rupee value, so check them against the limit yourself. ", noValue) + strings.Replace(m.Text, "No invoice or receipt here is", "Nothing else recorded here is", 1)
+			m.Text = fmt.Sprintf("%d invoice(s) or receipt(s) have no rupee value, so check them against the limit yourself. ", noValue) + strings.Replace(m.Text, "No invoice or receipt here is", "Nothing else recorded here is", 1)
 		}
 	}
 	if marked {

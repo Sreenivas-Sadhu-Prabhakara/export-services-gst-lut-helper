@@ -572,3 +572,66 @@ func TestFlagsSayWhatIsMissing(t *testing.T) {
 		t.Errorf("a realised invoice with no FIRC reference should say so: %q", flags)
 	}
 }
+
+// Once twelve months have gone by, the shorter reading means tax is already
+// payable, so "chase the client" is not enough.
+func TestAnUnconfirmedPeriodPastTheYearSaysTaxMayBeDue(t *testing.T) {
+	r := sample(t)
+	inv, _ := r.FindInvoice("INV-2026-001")
+	if row := r.Realise(inv, MustParseDate("2027-04-10")); row.Stage != StageWatch || !strings.Contains(row.NextAction, "which FEMA period") {
+		t.Errorf("on the last day of the year: %q, %q", row.Stage, row.NextAction)
+	}
+	row := r.Realise(inv, MustParseDate("2027-04-11"))
+	if row.Stage != StageDueSoon || !strings.Contains(row.NextAction, "ended on 2027-04-10") || !strings.Contains(row.NextAction, "2027-04-25") {
+		t.Errorf("the day after: %q, %q", row.Stage, row.NextAction)
+	}
+}
+
+// Fifteen months saved for every invoice, as an owner may have done in the
+// window, must not put off the rule 96A date of an invoice outside it.
+func TestOneSavedPeriodDoesNotStretchRule96A(t *testing.T) {
+	r := New()
+	r.Settings.FEMAMonths = 15
+	for _, c := range []struct{ number, date, currency, want string }{
+		{"BEFORE", "2025-11-13", "USD", "2026-11-13"},
+		{"IN", "2025-11-14", "USD", "2027-02-14"},
+		{"AFTER", "2026-06-05", "USD", "2027-06-05"},
+		{"NOW", "2026-10-01", "INR", "2027-10-01"},
+	} {
+		inv, err := r.PutInvoice(Invoice{Number: c.number, Date: MustParseDate(c.date), Client: "Acme", Currency: c.currency, ForeignMinor: 100})
+		if err != nil {
+			t.Fatalf("PutInvoice: %v", err)
+		}
+		if got := r.Realise(inv, inv.Date).Rule96ADue.String(); got != c.want {
+			t.Errorf("%s: rule 96A %s, want %s", c.date, got, c.want)
+		}
+	}
+	stale := r.StaleFEMA()
+	if stale == nil || len(stale.Changes) != 3 || !strings.Contains(stale.Text, "15 months for every invoice") || strings.Contains(stale.Text, "used to ship") {
+		t.Fatalf("the three invoices it does not fit have to be named: %+v", stale)
+	}
+	// Entered on the invoice, it is the period allowed for that one.
+	inv, _ := r.FindInvoice("AFTER")
+	inv.FEMAMonths = 15
+	if got := r.Realise(inv, inv.Date).Rule96ADue.String(); got != "2027-09-05" {
+		t.Errorf("entered on the invoice: rule 96A %s", got)
+	}
+}
+
+// Before 30 March 2026 an intermediary answered "no" on the place of supply
+// for that reason alone. The board has to say so, not only the test screen.
+func TestAnOldPlaceOfSupplyAnswerIsPointedAtOnTheBoard(t *testing.T) {
+	r := sample(t)
+	inv, _ := r.FindInvoice("INV-2026-001")
+	inv.Conditions.Intermediary, inv.Conditions.PlaceOfSupplyOutsideIndia = AnswerYes, AnswerNo
+	if row := r.Realise(inv, currentDay); row.Stage != StageNotExport || !strings.Contains(strings.Join(row.Flags, " "), "look at the answer again") {
+		t.Errorf("%q, flags %v", row.Stage, row.Flags)
+	}
+	if row := r.worksheetRow(inv, currentDay); row.Include || !strings.Contains(strings.Join(row.Warnings, " "), "look at the answer again") {
+		t.Errorf("worksheet: %v, %v", row.Include, row.Warnings)
+	}
+	inv.Date = lastOldRuleDay
+	if row := r.Realise(inv, currentDay); strings.Contains(strings.Join(row.Flags, " "), "look at the answer again") {
+		t.Errorf("the old rule still decides 29 March 2026: %v", row.Flags)
+	}
+}

@@ -152,39 +152,51 @@ func (s Settings) Validate() error {
 	return s.DefaultConditions.Validate()
 }
 
-// StaleFEMA describes a FEMA period saved in the settings that this tool's old
-// default put there. Nothing changes until the owner takes the dated periods.
+// StaleFEMA describes one FEMA period saved in the settings for every invoice,
+// such as this tool's old default. Nothing changes until the owner takes the dated periods.
 type StaleFEMA struct {
 	Text string `json:"text"`
 	// Changes names each unpaid invoice whose dates would move.
 	Changes []string `json:"changes"`
 }
 
-// StaleFEMA is nil unless the settings still hold the old single default.
+// StaleFEMA is nil unless the settings hold one period for every invoice and
+// it is the old default, or gives an unpaid invoice another date than the
+// dated table does.
 func (r *Register) StaleFEMA() *StaleFEMA {
-	if r.Settings.FEMAMonths != OldDefaultFEMAMonths {
+	months := r.Settings.FEMAMonths
+	if months == 0 {
 		return nil
 	}
+	shipped := ""
+	if months == OldDefaultFEMAMonths {
+		shipped = " This tool used to ship that figure."
+	}
 	out := &StaleFEMA{
-		Text:    "Your saved FEMA period is 9 months for every invoice. This tool used to ship that figure, and it has been out of date since 14 November 2025: fifteen months were allowed for a time, and from 1 October 2026 it is 9 months, or 12 for an export invoiced or settled in rupees. Your figure still applies until you change it. If your bank confirmed 9 months for a particular invoice, enter it on that invoice first.",
+		Text:    fmt.Sprintf("Your saved FEMA period is %d months for every invoice.%s One figure has not fitted them all since 14 November 2025: fifteen months were allowed for a time, and from 1 October 2026 it is 9 months, or 12 for an export invoiced or settled in rupees. Your figure still applies until you change it. If your bank confirmed %d months for a particular invoice, enter it on that invoice first.", months, shipped, months),
 		Changes: []string{},
 	}
-	dated := r.Settings
-	dated.FEMAMonths = DefaultFEMAMonths
+	dated := *r
+	dated.Settings.FEMAMonths = DefaultFEMAMonths
 	for _, inv := range r.Invoices {
 		if r.AllocatedToInvoice(inv.Number) >= inv.ForeignMinor {
 			continue
 		}
-		now, _, _ := femaDue(inv, r.Settings)
-		then, _, shorter := femaDue(inv, dated)
-		if now.Equal(then) {
+		now, then := r.Realise(inv, inv.Date), dated.Realise(inv, inv.Date)
+		if now.FEMADue.Equal(then.FEMADue) {
 			continue
 		}
-		line := fmt.Sprintf("%s: FEMA date %s becomes %s", inv.Number, now, then)
-		if !shorter.Zero() {
+		line := fmt.Sprintf("%s: FEMA date %s becomes %s", inv.Number, now.FEMADue, then.FEMADue)
+		if !now.Rule96ADue.Equal(then.Rule96ADue) {
+			line += fmt.Sprintf(", rule 96A date %s becomes %s", now.Rule96ADue, then.Rule96ADue)
+		}
+		if !then.FEMAShorter.Zero() {
 			line += ", to be confirmed with your bank"
 		}
 		out.Changes = append(out.Changes, line)
+	}
+	if shipped == "" && len(out.Changes) == 0 {
+		return nil
 	}
 	return out
 }

@@ -181,10 +181,27 @@ table.board tr.clickable { cursor: pointer; }
   .counts .c { flex-basis: calc(50% - 5px); }
   #data-file { display: none; }
   .brand .tag { display: none; }
+
+  /* Tables: one block per row, each cell under its own label, so that no
+     date or amount sits off the edge of the screen. */
+  .tablewrap table, .tablewrap tbody, .tablewrap tr, .tablewrap td { display: block; min-width: 0; }
+  .tablewrap thead { display: none; }
+  .tablewrap tbody tr { border: 1px solid var(--line); border-radius: var(--radius); margin: 0 0 10px; padding: 6px 0; }
+  .tablewrap tbody td, .tablewrap tbody td.num, .tablewrap table.board td.auth { position: relative; border: 0; padding: 4px 12px 4px 42%; max-width: none;
+    min-height: 1.7em; text-align: left; overflow-wrap: anywhere; }
+  .tablewrap tbody td::before { content: attr(data-label); position: absolute; left: 12px; width: 36%;
+    font-family: var(--sans, inherit); font-size: .76rem; color: var(--ink-2); }
+  .tablewrap .chip { white-space: normal; }
 }
+#board-detail { scroll-margin-top: 80px; }
 
 @media print {
-  .tabs, .flash, .siteline, .btnrow, .cond .answers { display: none; }
+  .tabs, .flash, .btnrow, .cond .answers, .receipt .acts2, table.board td.acts { display: none; }
+  /* The paper has no scroll bar: every column of the board has to fit. */
+  .tablewrap { overflow: visible; }
+  table.board { min-width: 0; font-size: .74rem; }
+  table.board th, table.board td, table.board td.num, table.board td.mono { font-size: .7rem; padding: 6px 4px; }
+  table.board .chip { white-space: normal; font-size: .66rem; }
   .panel { border: none; padding: 0; margin: 0; }
   .sheet, .receipt, .detail { break-inside: avoid; }
   .hero .lede, .hero .who { display: none; }

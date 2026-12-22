@@ -111,9 +111,19 @@ type Eligibility struct {
 // Export reports whether every condition is met.
 func (e Eligibility) Export() bool { return e.Verdict == "export" }
 
-// intermediaryNow is said wherever an intermediary's supply is counted as an
-// export, because the tool only has the invoice date to go by.
-const intermediaryNow = "You answered that you are an intermediary. From 30 March 2026 that no longer stops a supply being an export (section 13(8)(b) was omitted by the Finance Act, 2026), so this one is judged on the other conditions. The tool goes by the date given. If the service was supplied before 30 March 2026, the old rule still holds: the place of supply was India and tax was payable. Take advice on a supply that ran across that date."
+// intermediaryNotes is what to say beside the supply of an intermediary from
+// 30 March 2026, wherever it is judged: the tool only has the invoice date to
+// go by, and an old answer on the place of supply may rest on the old rule.
+func intermediaryNotes(c Conditions, on Date) []string {
+	if c.Intermediary != AnswerYes || on.Before(IntermediaryRuleEnded) {
+		return nil
+	}
+	out := []string{"You answered that you are an intermediary. From 30 March 2026 that no longer stops a supply being an export (section 13(8)(b) was omitted by the Finance Act, 2026), so this one is judged on the other conditions. The tool goes by the date given. If the service was supplied before 30 March 2026, the old rule still holds: the place of supply was India and tax was payable. Take advice on a supply that ran across that date."}
+	if c.PlaceOfSupplyOutsideIndia == AnswerNo {
+		out = append(out, "You also answered that the place of supply is not outside India. If the only reason was that you are an intermediary, that reason ended on 30 March 2026: look at the answer again.")
+	}
+	return out
+}
 
 // Assess runs the section 2(6) test over one set of answers for a supply on a
 // date; for an invoice that is the invoice date. The payment
@@ -129,8 +139,7 @@ func Assess(c Conditions, on Date) Eligibility {
 		Wanted:   AnswerNo,
 		Note:     "This is the trap for a supply before 30 March 2026. The place of supply of an intermediary service was the location of the supplier, which is in India, so the third condition fails however foreign the client is. A person who supplies the main service on their own account is not an intermediary; a person who finds customers for a foreign principal, or arranges a supply between the principal and someone else, may well be. This has been litigated and the dividing line turns on the contract. From 30 March 2026 the rule is gone.",
 	}
-	afterIntermediaryRule := !on.Before(IntermediaryRuleEnded)
-	if afterIntermediaryRule {
+	if !on.Before(IntermediaryRuleEnded) {
 		intermediary.Cite = "IGST Act, 2017, section 2(13) with section 13(2); section 13(8)(b) omitted from 30 March 2026 by the Finance Act, 2026, section 157"
 		intermediary.Wanted = AnswerUnknown
 		intermediary.Note = "Either answer will do for a supply from 30 March 2026. Until then the place of supply of an intermediary service was India, whoever the client was. That rule was removed, and the general rule now applies: the place of supply is the location of the recipient. The answer is kept as a record, and it still decides a supply made before that date."
@@ -209,13 +218,7 @@ func Assess(c Conditions, on Date) Eligibility {
 		out.Headline = "On these answers the four conditions of section 2(6) that do not depend on the money are met. The fifth — payment in convertible foreign exchange — is answered by the remittance register."
 	}
 
-	if afterIntermediaryRule && c.Intermediary == AnswerYes {
-		out.Notes = append(out.Notes, intermediaryNow)
-		if c.PlaceOfSupplyOutsideIndia == AnswerNo {
-			out.Notes = append(out.Notes, "You also answered that the place of supply is not outside India. If the only reason was that you are an intermediary, that reason ended on 30 March 2026: look at the answer again.")
-		}
-	}
-
+	out.Notes = append(out.Notes, intermediaryNotes(c, on)...)
 	out.Notes = append(out.Notes,
 		"These are your answers, not findings. The tool cannot know where a recipient is located, what a contract says or whether you act on your own account; it records what you decided and keeps it next to the invoice.",
 		"Condition (iv) of section 2(6) — payment received in convertible foreign exchange, or in Indian rupees wherever permitted by the Reserve Bank of India — is tracked per invoice in the remittance register rather than answered here.")

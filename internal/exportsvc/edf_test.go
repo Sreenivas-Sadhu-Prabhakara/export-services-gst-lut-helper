@@ -65,3 +65,42 @@ func TestEDFMarkDoesNotCoverALaterInvoice(t *testing.T) {
 		t.Error("a month that needs nothing was marked")
 	}
 }
+
+func TestEDFDoesNotVouchForAReceiptWithNoRupeeValue(t *testing.T) {
+	r := New()
+	day := MustParseDate("2026-12-10")
+	for _, n := range []string{"A", "B", "C"} {
+		if _, err := r.PutInvoice(Invoice{Number: n, Date: MustParseDate("2026-11-05"), Client: "Acme", Currency: "USD", ForeignMinor: 500000, INRPaise: 41500000}); err != nil {
+			t.Fatalf("PutInvoice: %v", err)
+		}
+	}
+	rem := Remittance{Ref: "WIRE", Date: day, Currency: "USD", GrossMinor: 1500000}
+	put := func() {
+		t.Helper()
+		if _, err := r.PutRemittance(rem); err != nil {
+			t.Fatalf("PutRemittance: %v", err)
+		}
+	}
+	put()
+	for _, n := range []string{"A", "B", "C"} {
+		if err := r.Allocate(Allocation{Remittance: "WIRE", Invoice: n, Minor: 500000}); err != nil {
+			t.Fatalf("Allocate: %v", err)
+		}
+	}
+	nov := ReturnPeriod{Year: 2026, Month: 11}
+	if got := r.EDFMonths(day)[0]; !strings.HasPrefix(got.Text, "1 invoice(s) or receipt(s) have no rupee value") {
+		t.Errorf("one wire of unknown rupee value covers the month: %q", got.Text)
+	}
+	if err := r.MarkEDF(nov, true, day); err != nil {
+		t.Fatalf("MarkEDF: %v", err)
+	}
+	rem.INRCreditedPaise = 124500000
+	put()
+	if got := r.EDFMonths(day)[0]; got.State != "done" || !strings.Contains(got.Text, "needs the form itself") {
+		t.Errorf("a mark made before the large receipt was known: %+v", got)
+	}
+	_ = r.MarkEDF(nov, false, day)
+	if got := r.EDFMonths(day)[0]; got.State != "file" || !strings.Contains(got.Text, "designs, drawings") {
+		t.Errorf("a receipt above ten lakh: %+v", got)
+	}
+}
